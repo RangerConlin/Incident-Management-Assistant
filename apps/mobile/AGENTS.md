@@ -11,6 +11,7 @@ This repository is the Flutter mobile client for ICS Command Assistant / SARApp 
 - iOS: deprioritized until a macOS/Xcode or cloud-Mac path exists.
 - Backend: SARApp cloud/router API documented in `Current Mobile API Contract.txt`.
 - Entry point: `lib/main.dart`.
+- Android `minSdk` is pinned at **26** (`android/app/build.gradle.kts`). Do not raise it. Keep it at 26 even if Flutter's own default minSdk rises, or a new dependency (e.g. `tracelet_android`) would tolerate a higher floor.
 
 ## Repository Map
 
