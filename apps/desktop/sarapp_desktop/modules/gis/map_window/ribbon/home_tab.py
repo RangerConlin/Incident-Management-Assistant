@@ -49,7 +49,7 @@ class HomeTab(RibbonTabPage):
 
     # -- Navigation -------------------------------------------------------
     def _build_navigation_group(self) -> RibbonGroup:
-        group = RibbonGroup("Navigation", self, max_content_width=300)
+        group = RibbonGroup("Navigation", self)
         canvas = self._window.map_canvas
 
         pan_btn = group.add_button(
@@ -64,31 +64,37 @@ class HomeTab(RibbonTabPage):
             checkable=True,
             on_click=lambda: canvas.activate_tool(TOOL_SELECT),
         )
-        zoom_in_btn = group.add_button(
-            "Zoom In",
-            icon=icon_zoom_in(),
-            checkable=True,
-            tooltip="Zoom in by drawing a box",
-            on_click=lambda: canvas.activate_tool(TOOL_ZOOM_IN_BOX),
+        # Opposite-action pairs share one column of two small buttons
+        # instead of each taking a full primary slot.
+        zoom_in_btn, zoom_out_btn = group.add_button_pair(
+            dict(
+                text="Zoom In",
+                icon=icon_zoom_in(),
+                checkable=True,
+                tooltip="Zoom in by drawing a box",
+                on_click=lambda: canvas.activate_tool(TOOL_ZOOM_IN_BOX),
+            ),
+            dict(
+                text="Zoom Out",
+                icon=icon_zoom_out(),
+                checkable=True,
+                tooltip="Zoom out by drawing a box",
+                on_click=lambda: canvas.activate_tool(TOOL_ZOOM_OUT_BOX),
+            ),
         )
-        zoom_out_btn = group.add_button(
-            "Zoom Out",
-            icon=icon_zoom_out(),
-            checkable=True,
-            tooltip="Zoom out by drawing a box",
-            on_click=lambda: canvas.activate_tool(TOOL_ZOOM_OUT_BOX),
-        )
-        group.add_button(
-            "Prev",
-            icon=icon_prev_extent(),
-            tooltip="Previous extent",
-            on_click=canvas.go_to_previous_extent,
-        )
-        group.add_button(
-            "Next",
-            icon=icon_next_extent(),
-            tooltip="Next extent",
-            on_click=canvas.go_to_next_extent,
+        group.add_button_pair(
+            dict(
+                text="Prev",
+                icon=icon_prev_extent(),
+                tooltip="Previous extent",
+                on_click=canvas.go_to_previous_extent,
+            ),
+            dict(
+                text="Next",
+                icon=icon_next_extent(),
+                tooltip="Next extent",
+                on_click=canvas.go_to_next_extent,
+            ),
         )
 
         tool_buttons = {TOOL_PAN: pan_btn, TOOL_SELECT: select_btn, TOOL_ZOOM_IN_BOX: zoom_in_btn, TOOL_ZOOM_OUT_BOX: zoom_out_btn}
@@ -103,7 +109,7 @@ class HomeTab(RibbonTabPage):
 
     # -- Find / Go To -------------------------------------------------------
     def _build_find_group(self) -> RibbonGroup:
-        group = RibbonGroup("Find / Go To", self, max_content_width=340)
+        group = RibbonGroup("Find / Go To", self)
         search_edit = QLineEdit(self)
         search_edit.setPlaceholderText("Search features or address…")
         search_edit.setMinimumWidth(160)
@@ -132,7 +138,7 @@ class HomeTab(RibbonTabPage):
 
     # -- Operational View -----------------------------------------------------
     def _build_operational_view_group(self) -> RibbonGroup:
-        group = RibbonGroup("Operational View", self, max_content_width=240)
+        group = RibbonGroup("Operational View", self)
         extent_icon = icon_extent()
         group.add_button("Incident", icon=extent_icon, tooltip="Incident Extent", on_click=self._window.on_zoom_to_incident)
         group.add_button("Teams", icon=extent_icon, tooltip="Teams Extent", on_click=self._window.on_zoom_to_teams)
@@ -141,7 +147,7 @@ class HomeTab(RibbonTabPage):
 
     # -- Quick Add -----------------------------------------------------------
     def _build_quick_add_group(self) -> RibbonGroup:
-        group = RibbonGroup("Quick Add", self, max_content_width=200)
+        group = RibbonGroup("Quick Add", self)
         group.add_button("Marker", icon=icon_marker(), on_click=lambda: self._window.arm_quick_add("marker"))
         group.add_button("Hazard", icon=icon_hazard(), on_click=lambda: self._window.arm_quick_add("hazard"))
         group.add_button("Clue", icon=icon_clue(), on_click=lambda: self._window.arm_quick_add("clue"))
@@ -154,14 +160,16 @@ class HomeTab(RibbonTabPage):
 
     # -- Selection -------------------------------------------------------
     def _build_selection_group(self) -> RibbonGroup:
-        group = RibbonGroup("Selection", self, max_content_width=160)
-        group.add_button("Clear", icon=icon_clear(), tooltip="Clear Selection", on_click=self._window.on_clear_selection)
-        group.add_button("Zoom", icon=icon_zoom_to_selection(), tooltip="Zoom to Selection", on_click=self._window.on_zoom_to_selection)
+        group = RibbonGroup("Selection", self)
+        group.add_button_pair(
+            dict(text="Clear", icon=icon_clear(), tooltip="Clear Selection", on_click=self._window.on_clear_selection),
+            dict(text="Zoom", icon=icon_zoom_to_selection(), tooltip="Zoom to Selection", on_click=self._window.on_zoom_to_selection),
+        )
         return group
 
     # -- Map Utilities -----------------------------------------------------
     def _build_map_utilities_group(self) -> RibbonGroup:
-        group = RibbonGroup("Map Utilities", self, max_content_width=300)
+        group = RibbonGroup("Map Utilities", self)
         group.add_button("Measure", icon=icon_measure(), checkable=True)
 
         basemap_menu = QMenu(self)

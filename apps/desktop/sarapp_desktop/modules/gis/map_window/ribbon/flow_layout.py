@@ -11,12 +11,29 @@ from PySide6.QtWidgets import QLayout, QSizePolicy, QWidget
 
 
 class FlowLayout(QLayout):
-    def __init__(self, parent: QWidget | None = None, margin: int = 0, spacing: int = 4) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        margin: int = 0,
+        spacing: int = 4,
+        *,
+        stretch_row_height: bool = False,
+    ) -> None:
+        """stretch_row_height: resize every item in a wrapped row to that
+        row's tallest item instead of leaving each at its own natural
+        height. Used for the tab-level layout of whole RibbonGroups, so
+        groups that happened to wrap their own buttons onto a different
+        number of rows still bottom-align (RibbonGroup anchors its label to
+        the bottom of the extra space via a stretch). Left off (default) for
+        a group's own button row, where buttons are already a uniform
+        height and stretching could distort a fixed-height widget like a
+        combo box."""
         super().__init__(parent)
         if parent is not None:
             self.setContentsMargins(QMargins(margin, margin, margin, margin))
         self.setSpacing(spacing)
         self._items: list = []
+        self._stretch_row_height = stretch_row_height
 
     def __del__(self) -> None:
         while self.count():
@@ -65,29 +82,66 @@ class FlowLayout(QLayout):
     def _do_layout(self, rect: QRect, test_only: bool) -> int:
         left, top, right, bottom = self.getContentsMargins()
         effective_rect = rect.adjusted(left, top, -right, -bottom)
-        x = effective_rect.x()
-        y = effective_rect.y()
         row_right = effective_rect.right() + 1
-        line_height = 0
         spacing = self.spacing()
 
-        for item in self._items:
-            # Deliberately not skipping on widget.isVisible(): that's False
-            # for any not-yet-polished/shown widget (e.g. right after
-            # construction, before the window is ever shown), which would
-            # make height calculations silently collapse to 0.
-            item_size = item.sizeHint().expandedTo(item.minimumSize())
-            next_x = x + item_size.width() + spacing
-            if x + item_size.width() > row_right and line_height > 0:
-                x = effective_rect.x()
-                y = y + line_height + spacing
+        if not self._stretch_row_height:
+            x = effective_rect.x()
+            y = effective_rect.y()
+            line_height = 0
+            for item in self._items:
+                # Deliberately not skipping on widget.isVisible(): that's
+                # False for any not-yet-polished/shown widget (e.g. right
+                # after construction, before the window is ever shown),
+                # which would make height calculations silently collapse to
+                # 0.
+                item_size = item.sizeHint().expandedTo(item.minimumSize())
                 next_x = x + item_size.width() + spacing
+                if x + item_size.width() > row_right and line_height > 0:
+                    x = effective_rect.x()
+                    y = y + line_height + spacing
+                    next_x = x + item_size.width() + spacing
+                    line_height = 0
+
+                if not test_only:
+                    item.setGeometry(QRect(QPoint(x, y), item_size))
+
+                x = next_x
+                line_height = max(line_height, item_size.height())
+
+            return y + line_height - rect.y() + bottom
+
+        # stretch_row_height: first pass groups items into rows using the
+        # same wrap decision as above, then a second pass stretches every
+        # item in a row to that row's tallest natural height, so sibling
+        # groups that wrapped onto a different number of button rows still
+        # share a bottom edge.
+        rows: list[list[tuple[object, QSize]]] = []
+        row: list[tuple[object, QSize]] = []
+        x = effective_rect.x()
+        line_height = 0
+        for item in self._items:
+            item_size = item.sizeHint().expandedTo(item.minimumSize())
+            if x + item_size.width() > row_right and line_height > 0:
+                rows.append(row)
+                row = []
+                x = effective_rect.x()
                 line_height = 0
-
-            if not test_only:
-                item.setGeometry(QRect(QPoint(x, y), item_size))
-
-            x = next_x
+            row.append((item, item_size))
+            x += item_size.width() + spacing
             line_height = max(line_height, item_size.height())
+        if row:
+            rows.append(row)
 
-        return y + line_height - rect.y() + bottom
+        y = effective_rect.y()
+        for row in rows:
+            row_height = max(size.height() for _item, size in row)
+            x = effective_rect.x()
+            for item, item_size in row:
+                if not test_only:
+                    item.setGeometry(QRect(QPoint(x, y), QSize(item_size.width(), row_height)))
+                x += item_size.width() + spacing
+            y += row_height + spacing
+
+        total_height = (y - spacing) if rows else y
+        return total_height - rect.y() + bottom

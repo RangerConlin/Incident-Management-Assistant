@@ -35,34 +35,58 @@
 .im-back-btn:hover { background: var(--chrome-bg-hover); }
 
 .im-ribbon { background: #17191d; border-bottom: 1px solid #2a2d33; flex-shrink: 0; }
-.im-ribbon-tabs { display: flex; gap: 2px; padding: 4px 10px 0; }
+.im-ribbon-tabs { display: flex; gap: 2px; padding: 3px 8px 0; }
 .im-ribbon-tab {
-  background: transparent; border: none; font: inherit; font-size: 0.82rem; font-weight: 650;
-  color: #9aa0a8; padding: 6px 14px; border-radius: 6px 6px 0 0; cursor: pointer; width: auto;
+  background: transparent; border: none; font: inherit; font-size: 0.8rem; font-weight: 650;
+  color: #9aa0a8; padding: 5px 12px; border-radius: 5px 5px 0 0; cursor: pointer; width: auto;
 }
 .im-ribbon-tab.active { background: #121417; color: var(--brand-accent); }
-.im-ribbon-page { display: none; padding: 8px 10px; gap: 4px; overflow-x: auto; }
+/* Whole GROUPS wrap onto a new ribbon row if the window is too narrow —
+ * mirrors desktop's RibbonTabPage FlowLayout — but a group's own buttons
+ * never wrap: every group is exactly one row (--im-row-h) tall, the
+ * classic Office/CAD ribbon rule. */
+.im-ribbon-page { display: none; flex-wrap: wrap; align-items: flex-start; padding: 4px 6px; }
 .im-ribbon-page.active { display: flex; }
-.im-rgroup { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 12px; border-right: 1px solid #2a2d33; flex-shrink: 0; }
+.im-rgroup {
+  display: flex; flex-direction: column; justify-content: space-between; align-items: stretch;
+  gap: 3px; padding: 4px 7px 3px; border-right: 1px solid #2a2d33; flex-shrink: 0;
+}
 .im-rgroup:last-child { border-right: none; }
-.im-rgroup-buttons { display: flex; gap: 4px; align-items: center; }
+.im-rgroup-buttons { --im-row-h: 42px; display: flex; align-items: stretch; gap: 3px; height: var(--im-row-h); }
+
+/* A primary action: full-height single button, icon over label. */
 .im-rbtn {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  background: #1d2024; border: 1px solid #2a2d33; color: #e8e8e8; border-radius: 6px;
-  padding: 6px 8px; font: inherit; font-size: 0.66rem; font-weight: 600; cursor: pointer; white-space: nowrap; width: auto;
-  min-width: 54px; min-height: 46px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: #1d2024; border: 1px solid #2a2d33; color: #e8e8e8; border-radius: 5px;
+  padding: 3px 7px; font: inherit; font-size: 0.62rem; font-weight: 600; cursor: pointer; white-space: nowrap; width: auto;
+  height: var(--im-row-h, 42px);
 }
 .im-rbtn svg { flex-shrink: 0; }
 .im-rbtn:hover:not(:disabled) { border-color: var(--brand-accent); color: var(--brand-accent); }
 .im-rbtn.active { background: var(--brand-accent); color: #fff; border-color: var(--brand-accent); }
 .im-rbtn:disabled { opacity: 0.45; cursor: default; }
 /* Outside the ribbon (contextual strip, inline form actions) buttons stay a
- * plain single-line pill — the icon-over-label stack is a ribbon affordance. */
-.im-rbtn-inline { flex-direction: row; min-width: 0; min-height: 0; padding: 5px 9px; font-size: 0.74rem; }
-.im-rgroup-label { font-size: 0.65rem; color: #9aa0a8; text-transform: uppercase; letter-spacing: 0.03em; }
+ * plain single-line pill at their own height. */
+.im-rbtn-inline { flex-direction: row; height: auto; padding: 5px 9px; font-size: 0.74rem; }
+
+/* A pair of related/opposite actions (Zoom In/Zoom Out, Previous/Next,
+ * Clear/Zoom-to-Selection) stacked as two small buttons sharing one
+ * column, instead of each taking a full primary slot. */
+.im-rpair { display: flex; flex-direction: column; justify-content: space-between; height: var(--im-row-h, 42px); gap: 2px; }
+.im-rbtn-sub {
+  display: flex; flex-direction: row; align-items: center; gap: 4px;
+  background: #1d2024; border: 1px solid #2a2d33; color: #e8e8e8; border-radius: 4px;
+  padding: 0 6px; font: inherit; font-size: 0.6rem; font-weight: 600; cursor: pointer; white-space: nowrap; width: auto;
+  height: calc((var(--im-row-h, 42px) - 2px) / 2);
+}
+.im-rbtn-sub svg { flex-shrink: 0; }
+.im-rbtn-sub:hover:not(:disabled) { border-color: var(--brand-accent); color: var(--brand-accent); }
+.im-rbtn-sub:disabled { opacity: 0.45; cursor: default; }
+
+.im-rgroup-label { font-size: 0.64rem; color: #9aa0a8; text-transform: uppercase; letter-spacing: 0.03em; text-align: center; }
 .im-rgroup-input {
-  width: 150px; background: #121417; border: 1px solid #2a2d33; border-radius: 6px; color: #e8e8e8;
-  font: inherit; font-size: 0.78rem; padding: 5px 8px;
+  width: 150px; align-self: center; background: #121417; border: 1px solid #2a2d33; border-radius: 5px; color: #e8e8e8;
+  font: inherit; font-size: 0.74rem; padding: 3px 7px; height: 22px;
 }
 .im-soon { font-size: 0.6rem; font-weight: 650; color: #a88f1a; border: 1px solid #a88f1a; border-radius: 999px; padding: 0 6px; margin-left: 4px; text-transform: none; }
 

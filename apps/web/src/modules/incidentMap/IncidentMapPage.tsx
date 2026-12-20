@@ -347,10 +347,16 @@ export default function IncidentMapPage() {
               <div className="im-rgroup-buttons">
                 <button className={"im-rbtn" + (navTool === "pan" ? " active" : "")} type="button" title="Dragging the map always pans" onClick={() => setNavTool("pan")}><Hand size={16} /><span>Pan</span></button>
                 <button className={"im-rbtn" + (navTool === "select" ? " active" : "")} type="button" title="Clicking a feature always selects it" onClick={() => setNavTool("select")}><MousePointer2 size={16} /><span>Select</span></button>
-                <button className="im-rbtn" type="button" title="Zoom in" onClick={() => mapRef.current?.zoomIn()}><ZoomIn size={16} /><span>Zoom In</span></button>
-                <button className="im-rbtn" type="button" title="Zoom out" onClick={() => mapRef.current?.zoomOut()}><ZoomOut size={16} /><span>Zoom Out</span></button>
-                <button className="im-rbtn" type="button" title="Previous extent" onClick={goToPrevExtent}><ChevronLeft size={16} /><span>Prev</span></button>
-                <button className="im-rbtn" type="button" title="Next extent" onClick={goToNextExtent}><ChevronRight size={16} /><span>Next</span></button>
+                {/* Opposite-action pairs share one column of two small
+                    buttons instead of each taking a full primary slot. */}
+                <div className="im-rpair">
+                  <button className="im-rbtn-sub" type="button" title="Zoom in" onClick={() => mapRef.current?.zoomIn()}><ZoomIn size={12} /><span>Zoom In</span></button>
+                  <button className="im-rbtn-sub" type="button" title="Zoom out" onClick={() => mapRef.current?.zoomOut()}><ZoomOut size={12} /><span>Zoom Out</span></button>
+                </div>
+                <div className="im-rpair">
+                  <button className="im-rbtn-sub" type="button" title="Previous extent" onClick={goToPrevExtent}><ChevronLeft size={12} /><span>Prev</span></button>
+                  <button className="im-rbtn-sub" type="button" title="Next extent" onClick={goToNextExtent}><ChevronRight size={12} /><span>Next</span></button>
+                </div>
               </div>
               <span className="im-rgroup-label">Navigation</span>
             </div>
@@ -388,8 +394,10 @@ export default function IncidentMapPage() {
             </div>
             <div className="im-rgroup">
               <div className="im-rgroup-buttons">
-                <button className="im-rbtn" type="button" title="Clear Selection" onClick={() => setSelectedFeatureId(null)}><X size={16} /><span>Clear</span></button>
-                <button className="im-rbtn" type="button" title="Zoom to Selection" disabled={!selectedFeature} onClick={onZoomToSelection}><Target size={16} /><span>Zoom</span></button>
+                <div className="im-rpair">
+                  <button className="im-rbtn-sub" type="button" title="Clear Selection" onClick={() => setSelectedFeatureId(null)}><X size={12} /><span>Clear</span></button>
+                  <button className="im-rbtn-sub" type="button" title="Zoom to Selection" disabled={!selectedFeature} onClick={onZoomToSelection}><Target size={12} /><span>Zoom</span></button>
+                </div>
               </div>
               <span className="im-rgroup-label">Selection</span>
             </div>
@@ -460,8 +468,10 @@ export default function IncidentMapPage() {
             </div>
             <div className="im-rgroup">
               <div className="im-rgroup-buttons">
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Grid3x3 size={16} /><span>Search Grid</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Compass size={16} /><span>Search Pattern</span></button>
+                <div className="im-rpair">
+                  <button className="im-rbtn-sub" type="button" disabled title="Coming soon"><Grid3x3 size={12} /><span>Search Grid</span></button>
+                  <button className="im-rbtn-sub" type="button" disabled title="Coming soon"><Compass size={12} /><span>Search Pattern</span></button>
+                </div>
               </div>
               <span className="im-rgroup-label">Search Generators <span className="im-soon">Soon</span></span>
             </div>

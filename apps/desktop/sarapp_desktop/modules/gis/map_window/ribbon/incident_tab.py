@@ -88,7 +88,7 @@ class IncidentTab(RibbonTabPage):
 
     # -- Operational Points ------------------------------------------------
     def _build_operational_points_group(self) -> RibbonGroup:
-        group = RibbonGroup("Operational Points", self, max_content_width=320)
+        group = RibbonGroup("Operational Points", self)
         template_icon = icon_marker()
         for definition in primary_operational_point_types():
             group.add_button(
@@ -120,7 +120,7 @@ class IncidentTab(RibbonTabPage):
         event_catalog: tuple[OperationalGeometryType, ...] = (),
         event_label: str = "Event",
     ) -> RibbonGroup:
-        group = RibbonGroup(title, self, max_content_width=280)
+        group = RibbonGroup(title, self)
         for definition in primary:
             group.add_button(
                 definition.short_label or definition.display_name,
@@ -151,7 +151,7 @@ class IncidentTab(RibbonTabPage):
 
     # -- Draw -----------------------------------------------------------
     def _build_draw_group(self) -> RibbonGroup:
-        group = RibbonGroup("Draw", self, max_content_width=320)
+        group = RibbonGroup("Draw", self)
         buttons = {}
         for label, tool_key, icon_fn in _DRAW_TOOLS:
             buttons[tool_key] = group.add_button(
@@ -170,7 +170,7 @@ class IncidentTab(RibbonTabPage):
 
     # -- Edit -----------------------------------------------------------
     def _build_edit_group(self) -> RibbonGroup:
-        group = RibbonGroup("Edit", self, max_content_width=260)
+        group = RibbonGroup("Edit", self)
         group.add_button("Select", icon=icon_select(), checkable=True, on_click=lambda: self._window.map_canvas.activate_tool("select"))
         group.add_button("Vertices", icon=icon_vertices(), tooltip="Edit Vertices", on_click=self._window.on_edit_vertices)
         group.add_button("Move", icon=icon_move(), on_click=self._window.on_move_feature)
@@ -180,9 +180,11 @@ class IncidentTab(RibbonTabPage):
 
     # -- Search Generators (stub) --------------------------------------
     def _build_search_generators_group(self) -> RibbonGroup:
-        group = RibbonGroup("Search Generators", self, max_content_width=180)
-        group.add_button("Search Grid", icon=icon_search_grid(), on_click=lambda: self._coming_soon("Search Grid generator"))
-        group.add_button("Search Pattern", icon=icon_search_pattern(), on_click=lambda: self._coming_soon("Search Pattern generator"))
+        group = RibbonGroup("Search Generators", self)
+        group.add_button_pair(
+            dict(text="Search Grid", icon=icon_search_grid(), on_click=lambda: self._coming_soon("Search Grid generator")),
+            dict(text="Search Pattern", icon=icon_search_pattern(), on_click=lambda: self._coming_soon("Search Pattern generator")),
+        )
         return group
 
     # -- Convert (stub) ---------------------------------------------------
