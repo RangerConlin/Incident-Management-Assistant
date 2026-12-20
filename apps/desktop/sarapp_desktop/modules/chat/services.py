@@ -100,6 +100,7 @@ def send_presence_heartbeat(incident_id: str, *, user_id: str, status: str = "on
     return _client().post(
         f"/api/incidents/{incident_id}/presence/heartbeat",
         json={"user_id": user_id, "status": status},
+        timeout=3.0,
     )
 
 

@@ -376,7 +376,7 @@ export default function IncidentMapPage() {
               <span className="im-rgroup-label">Find / Go To</span>
             </div>
             <div className="im-rgroup">
-              <div className="im-rgroup-buttons">
+              <div className="im-rgroup-buttons wrap">
                 <button className="im-rbtn" type="button" title="Incident Extent" onClick={onZoomToIncident}><Maximize size={16} /><span>Incident</span></button>
                 <button className="im-rbtn" type="button" disabled title="Team locations aren't exposed to the web client yet"><Maximize size={16} /><span>Teams</span></button>
                 <button className="im-rbtn" type="button" disabled title="Task locations aren't exposed to the web client yet"><Maximize size={16} /><span>Tasks</span></button>
@@ -384,7 +384,7 @@ export default function IncidentMapPage() {
               <span className="im-rgroup-label">Operational View</span>
             </div>
             <div className="im-rgroup">
-              <div className="im-rgroup-buttons">
+              <div className="im-rgroup-buttons wrap">
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><MapPin size={16} /><span>Marker</span></button>
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><AlertTriangle size={16} /><span>Hazard</span></button>
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Fingerprint size={16} /><span>Clue</span></button>
@@ -402,7 +402,7 @@ export default function IncidentMapPage() {
               <span className="im-rgroup-label">Selection</span>
             </div>
             <div className="im-rgroup">
-              <div className="im-rgroup-buttons">
+              <div className="im-rgroup-buttons wrap">
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Ruler size={16} /><span>Measure</span></button>
                 <select
                   className="im-rgroup-input"
@@ -424,7 +424,7 @@ export default function IncidentMapPage() {
         {ribbonTab === "incident" && (
           <div className="im-ribbon-page active">
             <div className="im-rgroup">
-              <div className="im-rgroup-buttons">
+              <div className="im-rgroup-buttons wrap">
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><MapPin size={16} /><span>LZ</span></button>
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><MapPin size={16} /><span>Access Pt</span></button>
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><MapPin size={16} /><span>Roadblock</span></button>
@@ -434,7 +434,7 @@ export default function IncidentMapPage() {
               <span className="im-rgroup-label">Operational Points <span className="im-soon">Soon</span></span>
             </div>
             <div className="im-rgroup">
-              <div className="im-rgroup-buttons">
+              <div className="im-rgroup-buttons wrap">
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Route size={16} /><span>Containment</span></button>
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Route size={16} /><span>Route</span></button>
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Route size={16} /><span>Task Route</span></button>
@@ -442,14 +442,14 @@ export default function IncidentMapPage() {
               <span className="im-rgroup-label">Operational Lines <span className="im-soon">Soon</span></span>
             </div>
             <div className="im-rgroup">
-              <div className="im-rgroup-buttons">
+              <div className="im-rgroup-buttons wrap">
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Hexagon size={16} /><span>Task Area</span></button>
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Hexagon size={16} /><span>Assignment</span></button>
               </div>
               <span className="im-rgroup-label">Operational Areas <span className="im-soon">Soon</span></span>
             </div>
             <div className="im-rgroup">
-              <div className="im-rgroup-buttons">
+              <div className="im-rgroup-buttons wrap">
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Circle size={16} /><span>Point</span></button>
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Minus size={16} /><span>Line</span></button>
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Shapes size={16} /><span>Polygon</span></button>
@@ -458,7 +458,7 @@ export default function IncidentMapPage() {
               <span className="im-rgroup-label">Draw <span className="im-soon">Soon</span></span>
             </div>
             <div className="im-rgroup">
-              <div className="im-rgroup-buttons">
+              <div className="im-rgroup-buttons wrap">
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><CircleDot size={16} /><span>Vertices</span></button>
                 <button className="im-rbtn" type="button" disabled title="Coming soon"><Move size={16} /><span>Move</span></button>
                 <button className="im-rbtn" type="button" title="Delete selected feature" disabled={!selectedFeature} onClick={onDeleteSelected}><Trash2 size={16} /><span>Delete</span></button>

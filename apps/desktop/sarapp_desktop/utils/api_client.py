@@ -105,8 +105,16 @@ class _APIClient:
         """GET ``path``.  ``timeout`` (seconds) overrides the default for slow endpoints."""
         return self._send("GET", path, params=params, timeout=timeout)
 
-    def post(self, path: str, *, json: Any = None, params: dict[str, Any] | None = None) -> Any:
-        return self._send("POST", path, json=json, params=params)
+    def post(
+        self,
+        path: str,
+        *,
+        json: Any = None,
+        params: dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        """POST ``path``. ``timeout`` overrides the default for time-sensitive calls."""
+        return self._send("POST", path, json=json, params=params, timeout=timeout)
 
     def put(self, path: str, *, json: Any = None, params: dict[str, Any] | None = None) -> Any:
         return self._send("PUT", path, json=json, params=params)

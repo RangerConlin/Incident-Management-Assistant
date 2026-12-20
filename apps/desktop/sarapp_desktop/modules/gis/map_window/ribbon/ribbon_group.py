@@ -1,16 +1,27 @@
 """RibbonGroup: a labeled cluster of tool buttons/dropdowns within a ribbon
 tab.
 
-Every group is exactly one row tall (PRIMARY_HEIGHT of button content) —
-buttons never wrap inside a group, the classic Office/CAD ribbon rule. A
-primary action (add_button/add_menu_button) is a full-height single button.
-A pair of related or opposite actions (Zoom In/Zoom Out, Previous/Next,
-Clear/Zoom to Selection) is added with add_button_pair: two small buttons
-stacked in one column, sharing the same footprint a single primary button
-would take, instead of each getting its own full-size button. If a whole
-group doesn't fit the tab's row at all (see RibbonTabPage), it collapses to
-one small dropdown button that reveals the same content in a popup — a
-group is never simply hidden or scrolled.
+Two layout modes, picked per group:
+
+- Single row (default): buttons never wrap, the classic Office/CAD ribbon
+  rule. A primary action (add_button/add_menu_button) is a full-height
+  single button. A pair of related or opposite actions (Zoom In/Zoom Out,
+  Previous/Next, Clear/Zoom to Selection) is added with add_button_pair: two
+  small buttons stacked in one column, sharing the same footprint a single
+  primary button would take, instead of each getting its own full-size
+  button.
+- Wrapping grid (``wrap=True``): for a plain list of same-weight buttons with
+  no natural pairing (Quick Add, Operational View, Map Utilities, ...),
+  buttons fill a grid of ``wrap_rows`` rows instead of running one row wide
+  — this is what keeps those groups from forcing the whole ribbon row
+  wider than the window, or the whole group onto its own ribbon row (see
+  RibbonTabPage) when a single-row layout wouldn't fit.
+
+Either way, no button is ever shrunk below its natural content size: sizes
+set here are a floor (setMinimumSize), never a forced ceiling, so a label
+is never clipped. If a whole group still doesn't fit the tab's row at all,
+it collapses to one small dropdown button that reveals the same content in
+a popup — a group is never simply hidden or scrolled.
 """
 
 from __future__ import annotations
@@ -22,8 +33,10 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QMenu,
     QSizePolicy,
     QToolButton,
@@ -36,22 +49,24 @@ from utils.styles import ribbon_colors, subscribe_theme
 
 _LARGE_ICON_FONT_PX = 20
 
-# Every group's button row is this tall, full stop — a primary button fills
-# it; a pair of secondary buttons splits it in half with PAIR_GAP between.
-PRIMARY_HEIGHT = 42
+# Floors only (setMinimumSize), never a forced ceiling — Qt's own sizeHint,
+# driven by the real icon/font metrics, decides how tall a button actually
+# renders. These just keep a short label (e.g. "Zoom") from being squeezed
+# narrower than a comfortable click target.
+PRIMARY_HEIGHT = 40
 PAIR_GAP = 2
-SECONDARY_HEIGHT = (PRIMARY_HEIGHT - PAIR_GAP) // 2
+SECONDARY_HEIGHT = 22
 
 
 def _button_min_size(button: QToolButton, text: str, *, large: bool) -> QSize:
-    """Size a button to fully fit its own label, with minimal padding —
-    never smaller than the content needs, never padded out beyond it.
+    """A floor for the button's size, never a cap: Qt's own sizeHint (icon
+    size + font metrics + style margins) is always free to ask for more,
+    and setMaximumHeight is never applied, so a label is never clipped.
 
     A blanket pixel floor (e.g. "every button is at least 64px wide")
     forces long labels like "Communications Site" to be squeezed and
     mid-word-ellipsized. Measuring each button's own text means it never
-    truncates. Height is fixed (PRIMARY_HEIGHT or SECONDARY_HEIGHT): groups
-    never wrap, so only the group's total width grows with its content.
+    truncates.
     """
     text_width = button.fontMetrics().horizontalAdvance(text)
     if large:
@@ -62,10 +77,20 @@ def _button_min_size(button: QToolButton, text: str, *, large: bool) -> QSize:
 class RibbonGroup(QFrame):
     """A titled group of controls (buttons/dropdowns) inside a ribbon tab page."""
 
-    def __init__(self, title: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        title: str,
+        parent: QWidget | None = None,
+        *,
+        wrap: bool = False,
+        wrap_rows: int = 2,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("ribbonGroup")
         self._title = title
+        self._wrap = wrap
+        self._wrap_rows = wrap_rows
+        self._slot_count = 0
         self._collapsed = False
         self._expanded_size: QSize | None = None
         self._popup: QWidget | None = None
@@ -76,14 +101,25 @@ class RibbonGroup(QFrame):
         outer.setSpacing(2)
         self._outer = outer
 
-        # A single row of slots — never wraps. Each slot is either one
-        # primary button or one add_button_pair column; both are exactly
-        # PRIMARY_HEIGHT tall, so the row (and the whole group) never grows
-        # taller no matter how many slots it holds.
         self._content = QWidget(self)
-        self._slots_row = QHBoxLayout(self._content)
-        self._slots_row.setContentsMargins(0, 0, 0, 0)
-        self._slots_row.setSpacing(4)
+        self._slots_row: QLayout
+        if wrap:
+            # A plain list of same-weight buttons with no natural pairing
+            # fills a grid top-to-bottom, left-to-right, capped at
+            # wrap_rows — the group grows wider in columns, not endlessly
+            # in one row, and never forces the whole group onto its own
+            # ribbon row just because it has a few more buttons than its
+            # neighbors.
+            grid = QGridLayout(self._content)
+            grid.setContentsMargins(0, 0, 0, 0)
+            grid.setHorizontalSpacing(4)
+            grid.setVerticalSpacing(2)
+            self._slots_row = grid
+        else:
+            box = QHBoxLayout(self._content)
+            box.setContentsMargins(0, 0, 0, 0)
+            box.setSpacing(4)
+            self._slots_row = box
         outer.addWidget(self._content)
 
         # When RibbonTabPage stretches this group taller than its own
@@ -132,6 +168,21 @@ class RibbonGroup(QFrame):
         return self.expanded_target_size()
 
     # ------------------------------------------------------------------
+    def _add_slot(self, widget: QWidget, *, align: Qt.AlignmentFlag | None = None) -> None:
+        if isinstance(self._slots_row, QGridLayout):
+            row = self._slot_count % self._wrap_rows
+            col = self._slot_count // self._wrap_rows
+            if align is not None:
+                self._slots_row.addWidget(widget, row, col, align)
+            else:
+                self._slots_row.addWidget(widget, row, col)
+        else:
+            if align is not None:
+                self._slots_row.addWidget(widget, 0, align)
+            else:
+                self._slots_row.addWidget(widget)
+        self._slot_count += 1
+
     def _make_button(
         self,
         text: str,
@@ -164,9 +215,11 @@ class RibbonGroup(QFrame):
                     button.setObjectName("ribbonIconButton")
             else:
                 button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        size = _button_min_size(button, icon_text or text, large=large)
-        button.setMinimumSize(size)
-        button.setMaximumHeight(size.height())
+        button.setMinimumSize(_button_min_size(button, icon_text or text, large=large))
+        # Fixed vertical policy: the button never stretches taller than its
+        # own sizeHint even if a sibling slot gives the row more height —
+        # Qt centers it in the extra space instead. Never Fixed *and*
+        # maximumHeight together: that combination is what clipped labels.
         button.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         if on_click is not None:
             button.clicked.connect(on_click)
@@ -193,7 +246,7 @@ class RibbonGroup(QFrame):
             on_click=on_click,
             large=large,
         )
-        self._slots_row.addWidget(button)
+        self._add_slot(button)
         return button
 
     def add_button_pair(
@@ -204,9 +257,9 @@ class RibbonGroup(QFrame):
         """Two related or opposite actions (e.g. Zoom In/Zoom Out) stacked
         as small buttons sharing one column, instead of each taking a full
         primary slot. Each of top/bottom takes the same keyword arguments
-        as add_button (text, icon, tooltip, on_click, checkable)."""
+        as add_button (text, icon, tooltip, on_click, checkable). Only
+        meaningful for a single-row group (wrap=False)."""
         column = QWidget(self._content)
-        column.setFixedHeight(PRIMARY_HEIGHT)
         column_layout = QVBoxLayout(column)
         column_layout.setContentsMargins(0, 0, 0, 0)
         column_layout.setSpacing(PAIR_GAP)
@@ -216,7 +269,7 @@ class RibbonGroup(QFrame):
         column_layout.addWidget(top_button)
         column_layout.addWidget(bottom_button)
 
-        self._slots_row.addWidget(column)
+        self._add_slot(column)
         return top_button, bottom_button
 
     def add_menu_button(
@@ -241,9 +294,8 @@ class RibbonGroup(QFrame):
         min_size = _button_min_size(button, text, large=large)
         min_size.setWidth(min_size.width() + 14)
         button.setMinimumSize(min_size)
-        button.setMaximumHeight(min_size.height())
         button.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        self._slots_row.addWidget(button)
+        self._add_slot(button)
         return button
 
     def add_combo(self, items: list[tuple[str, object]], *, tooltip: str = "") -> QComboBox:
@@ -254,19 +306,19 @@ class RibbonGroup(QFrame):
             combo.setToolTip(tooltip)
         combo.setMinimumWidth(80)
         combo.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        self._slots_row.addWidget(combo, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._add_slot(combo, align=Qt.AlignmentFlag.AlignVCenter)
         return combo
 
     def add_widget(self, widget: QWidget) -> None:
         widget.setParent(self._content)
         # AlignVCenter: an arbitrary widget (e.g. a QLineEdit) keeps its own
         # natural height and centers within the row instead of being
-        # stretched to PRIMARY_HEIGHT, which a plain text field has no
-        # maximumHeight to resist.
-        self._slots_row.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
+        # stretched to the row's full height, which a plain text field has
+        # no maximumHeight to resist.
+        self._add_slot(widget, align=Qt.AlignmentFlag.AlignVCenter)
 
     def add_stretch(self) -> None:
-        pass  # no-op: a single fixed row has no concept of trailing stretch
+        pass  # no-op: fixed rows/grids have no concept of trailing stretch
 
     def add_vertical_separator(self) -> None:
         pass  # no-op: a rule mid-row reads as clutter at this density
@@ -274,30 +326,24 @@ class RibbonGroup(QFrame):
     # -- Collapse / expand ------------------------------------------------
     def expanded_target_size(self) -> QSize:
         """The group's footprint when fully expanded — constant regardless
-        of window size, since a group's own row never wraps. Used by
-        RibbonTabPage to decide, once per resize, which groups fit in the
-        row and which must collapse. Computed once and cached: recomputing
-        while the group happens to be collapsed (its content currently
-        living in the popup) would measure the wrong thing."""
+        of window size, since a group's own row/grid never changes shape
+        after construction. Used by RibbonTabPage to decide, once per
+        resize, which groups fit in the row and which must collapse.
+        Computed once and cached: recomputing while the group happens to be
+        collapsed (its content currently living in the popup) would measure
+        the wrong thing."""
         if self._expanded_size is None:
             self._expanded_size = self._compute_expanded_size()
         return self._expanded_size
 
     def _compute_expanded_size(self) -> QSize:
-        count = self._slots_row.count()
-        if count == 0:
+        if self._slot_count == 0:
             content_width = 0
             content_height = 0
         else:
-            spacing = self._slots_row.spacing()
-            widget_sizes = [
-                self._slots_row.itemAt(i).widget().sizeHint().expandedTo(
-                    self._slots_row.itemAt(i).widget().minimumSize()
-                )
-                for i in range(count)
-            ]
-            content_width = sum(size.width() for size in widget_sizes) + spacing * (count - 1)
-            content_height = max(size.height() for size in widget_sizes)
+            content_size = self._slots_row.sizeHint().expandedTo(self._slots_row.minimumSize())
+            content_width = content_size.width()
+            content_height = content_size.height()
 
         margins = self._outer.contentsMargins()
         label_height = self._label.sizeHint().height()

@@ -138,7 +138,7 @@ class HomeTab(RibbonTabPage):
 
     # -- Operational View -----------------------------------------------------
     def _build_operational_view_group(self) -> RibbonGroup:
-        group = RibbonGroup("Operational View", self)
+        group = RibbonGroup("Operational View", self, wrap=True)
         extent_icon = icon_extent()
         group.add_button("Incident", icon=extent_icon, tooltip="Incident Extent", on_click=self._window.on_zoom_to_incident)
         group.add_button("Teams", icon=extent_icon, tooltip="Teams Extent", on_click=self._window.on_zoom_to_teams)
@@ -147,7 +147,7 @@ class HomeTab(RibbonTabPage):
 
     # -- Quick Add -----------------------------------------------------------
     def _build_quick_add_group(self) -> RibbonGroup:
-        group = RibbonGroup("Quick Add", self)
+        group = RibbonGroup("Quick Add", self, wrap=True)
         group.add_button("Marker", icon=icon_marker(), on_click=lambda: self._window.arm_quick_add("marker"))
         group.add_button("Hazard", icon=icon_hazard(), on_click=lambda: self._window.arm_quick_add("hazard"))
         group.add_button("Clue", icon=icon_clue(), on_click=lambda: self._window.arm_quick_add("clue"))
@@ -169,7 +169,7 @@ class HomeTab(RibbonTabPage):
 
     # -- Map Utilities -----------------------------------------------------
     def _build_map_utilities_group(self) -> RibbonGroup:
-        group = RibbonGroup("Map Utilities", self)
+        group = RibbonGroup("Map Utilities", self, wrap=True)
         group.add_button("Measure", icon=icon_measure(), checkable=True)
 
         basemap_menu = QMenu(self)

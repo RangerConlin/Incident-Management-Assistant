@@ -42,17 +42,30 @@
 }
 .im-ribbon-tab.active { background: #121417; color: var(--brand-accent); }
 /* Whole GROUPS wrap onto a new ribbon row if the window is too narrow —
- * mirrors desktop's RibbonTabPage FlowLayout — but a group's own buttons
- * never wrap: every group is exactly one row (--im-row-h) tall, the
- * classic Office/CAD ribbon rule. */
-.im-ribbon-page { display: none; flex-wrap: wrap; align-items: flex-start; padding: 4px 6px; }
+ * mirrors desktop's RibbonTabPage FlowLayout. align-items: stretch makes
+ * every group in the same ribbon row match the row's tallest sibling (the
+ * group's own justify-content: space-between then sinks its label to that
+ * shared bottom edge), which is what keeps every group's label on one
+ * consistent baseline instead of each group centering independently. */
+.im-ribbon-page { display: none; flex-wrap: wrap; align-items: stretch; padding: 4px 6px; }
 .im-ribbon-page.active { display: flex; }
 .im-rgroup {
   display: flex; flex-direction: column; justify-content: space-between; align-items: stretch;
   gap: 3px; padding: 4px 7px 3px; border-right: 1px solid #2a2d33; flex-shrink: 0;
 }
 .im-rgroup:last-child { border-right: none; }
+/* A group's own buttons never wrap: one row, --im-row-h tall, the classic
+ * Office/CAD ribbon rule. */
 .im-rgroup-buttons { --im-row-h: 42px; display: flex; align-items: stretch; gap: 3px; height: var(--im-row-h); }
+/* ...except a plain list of same-weight buttons with no natural pairing
+ * (Quick Add, Operational View, Map Utilities, Operational Points/Lines/
+ * Areas, Draw, Edit): those fill a column-major grid capped at 2 rows
+ * instead, so a few extra buttons don't force the whole group onto its
+ * own ribbon row while its neighbors leave empty space beside it. */
+.im-rgroup-buttons.wrap {
+  flex-direction: column; flex-wrap: wrap; align-items: flex-start;
+  height: calc(var(--im-row-h, 42px) * 2 + 3px);
+}
 
 /* A primary action: full-height single button, icon over label. */
 .im-rbtn {

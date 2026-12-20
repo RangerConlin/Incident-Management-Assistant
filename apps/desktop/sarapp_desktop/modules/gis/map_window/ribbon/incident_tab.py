@@ -88,7 +88,7 @@ class IncidentTab(RibbonTabPage):
 
     # -- Operational Points ------------------------------------------------
     def _build_operational_points_group(self) -> RibbonGroup:
-        group = RibbonGroup("Operational Points", self)
+        group = RibbonGroup("Operational Points", self, wrap=True)
         template_icon = icon_marker()
         for definition in primary_operational_point_types():
             group.add_button(
@@ -120,7 +120,7 @@ class IncidentTab(RibbonTabPage):
         event_catalog: tuple[OperationalGeometryType, ...] = (),
         event_label: str = "Event",
     ) -> RibbonGroup:
-        group = RibbonGroup(title, self)
+        group = RibbonGroup(title, self, wrap=True)
         for definition in primary:
             group.add_button(
                 definition.short_label or definition.display_name,
@@ -151,7 +151,7 @@ class IncidentTab(RibbonTabPage):
 
     # -- Draw -----------------------------------------------------------
     def _build_draw_group(self) -> RibbonGroup:
-        group = RibbonGroup("Draw", self)
+        group = RibbonGroup("Draw", self, wrap=True)
         buttons = {}
         for label, tool_key, icon_fn in _DRAW_TOOLS:
             buttons[tool_key] = group.add_button(
@@ -170,7 +170,7 @@ class IncidentTab(RibbonTabPage):
 
     # -- Edit -----------------------------------------------------------
     def _build_edit_group(self) -> RibbonGroup:
-        group = RibbonGroup("Edit", self)
+        group = RibbonGroup("Edit", self, wrap=True)
         group.add_button("Select", icon=icon_select(), checkable=True, on_click=lambda: self._window.map_canvas.activate_tool("select"))
         group.add_button("Vertices", icon=icon_vertices(), tooltip="Edit Vertices", on_click=self._window.on_edit_vertices)
         group.add_button("Move", icon=icon_move(), on_click=self._window.on_move_feature)
