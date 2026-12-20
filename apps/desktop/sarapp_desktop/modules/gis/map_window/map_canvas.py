@@ -21,7 +21,8 @@ from PySide6.QtWebEngineCore import QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from modules.gis.map_window.marker_icons import decode_marker_icon
+from modules.gis.map_window.marker_icons import CUSTOM_ICON_KEY, decode_marker_icon
+from modules.gis.map_window.tools.marker_icon_uploads import marker_icon_download_url
 from modules.gis.map_window.symbology import resolve_symbol_style
 from modules.gis.map_window.tools.tool_controller import ToolController
 from modules.gis.models.geometry_types import GeometryType
@@ -395,7 +396,11 @@ def _map_html(center_lat: float, center_lon: float, zoom: int, basemap_key: str)
     var color = (sym && sym.color) || styleColor || {json.dumps(map_accent)};
     if (geometryType === 'POINT') {{
       var markerIcon = markerIconJson ? JSON.parse(markerIconJson) : null;
-      if (markerIcon && markerIcon.icon) {{
+      if (markerIcon && markerIcon.icon === 'custom' && markerIcon.imageUrl) {{
+        layer = L.marker(coords[0], {{
+          icon: L.icon({{ iconUrl: markerIcon.imageUrl, iconSize: [32, 32], iconAnchor: [16, 32], popupAnchor: [0, -32] }})
+        }});
+      }} else if (markerIcon && markerIcon.icon) {{
         layer = L.marker(coords[0], {{ icon: markerDivIcon(markerIcon.icon, markerIcon.color || color) }});
       }} else {{
         layer = L.marker(coords[0]);
@@ -784,6 +789,9 @@ class MapCanvas(QWidget):
         symbol = resolve_symbol_style(feature.style_key)
         symbol_json = json.dumps(symbol) if symbol else None
         marker_icon = decode_marker_icon(feature.feature_subtype)
+        if marker_icon is not None and marker_icon.get("icon") == CUSTOM_ICON_KEY:
+            image_url = marker_icon_download_url(marker_icon["attachment_id"])
+            marker_icon = {**marker_icon, "imageUrl": image_url} if image_url else None
         marker_icon_json = json.dumps(marker_icon) if marker_icon else None
         self._run_js(
             "upsertFeature("

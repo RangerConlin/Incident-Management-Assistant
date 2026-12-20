@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import * as api from "../../../api/endpoints";
+import LocationBox from "../../../components/LocationBox";
 import StatusPill from "../../../components/table/StatusPill";
 import { useSession } from "../../../auth/SessionContext";
 import PlanningTab from "./PlanningTab";
@@ -193,7 +194,19 @@ export default function TaskDetailPage() {
             </div>
             <div className="field">
               <label>Location</label>
-              <input defaultValue={task.location ?? ""} onBlur={(e) => save({ location: e.target.value })} />
+              <LocationBox
+                incidentId={incidentId}
+                value={{
+                  location: task.location,
+                  location_kind: task.location_kind,
+                  location_facility_id: task.location_facility_id,
+                  location_geocoded_address: task.location_geocoded_address,
+                  location_latitude: task.location_latitude,
+                  location_longitude: task.location_longitude,
+                  location_feature_id: task.location_feature_id,
+                }}
+                onChange={(patch) => save({ ...patch })}
+              />
             </div>
             <div className="field" style={{ gridColumn: "1 / -1" }}>
               <label>Assignment</label>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as api from "../api/endpoints";
 import type { Facility, SpatialFeature } from "../api/types";
@@ -72,6 +72,13 @@ export default function LocationBox({ incidentId, value, onChange }: LocationBox
 
   const status = statusFor(value, facilities);
 
+  // Resync the editable text if the saved value changes from outside this
+  // component (e.g. switching to a different record without remounting).
+  useEffect(() => {
+    setText(value.location ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value.location]);
+
   const matches = useMemo(() => {
     const needle = text.trim().toLowerCase();
     if (!needle) return [];
@@ -86,9 +93,7 @@ export default function LocationBox({ incidentId, value, onChange }: LocationBox
       onChange(emptyLocationValue(""));
       return;
     }
-    if (value.location_kind === "facility" || value.location_kind === "gis_object") {
-      if ((value.location ?? "") === trimmed) return; // already resolved via picker
-    }
+    if (trimmed === (value.location ?? "").trim()) return; // nothing changed since the last resolution
 
     const exact = facilities.find((f) => f.name.trim().toLowerCase() === trimmed.toLowerCase());
     if (exact) {
