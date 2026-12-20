@@ -145,49 +145,81 @@ function buildPlacementFeatureBody(
 // OPERATIONAL_LINE_TYPES / OPERATIONAL_AREA_TYPES in desktop's
 // modules/gis/map_window/operational_geometry_types.py, using the same
 // default layer/style keys from feature_registry.py.
-type DrawKind = "containment" | "route" | "task_route" | "op_task_area" | "assignment";
+type DrawKind = "containment" | "route" | "task_route" | "op_task_area" | "assignment" | "sketch_point" | "sketch_line" | "sketch_polygon" | "sketch_rectangle";
+
+// "shape" controls how collected vertices become WKT; it's finer-grained
+// than the API's geometry_type (e.g. a rectangle is still a POLYGON).
+type DrawShape = "point" | "line" | "polygon" | "rectangle";
 
 interface DrawDef {
   featureType: string;
-  geometryType: "LINE" | "POLYGON";
+  geometryType: "POINT" | "LINE" | "POLYGON";
+  shape: DrawShape;
   layerKey: string;
   styleKey: string;
   label: string;
   icon: typeof Route;
   minVertices: number;
+  autoFinishAt?: number;
+  // Generic sketches (desktop's Draw group) all become a PLANNING_SKETCH
+  // feature tagged with the drawing tool as its subtype, matching
+  // incident_map_window.py's _on_draw_completed — distinct from the typed
+  // Operational Lines/Areas above.
+  sketchSubtype?: string;
+  featureLabel?: string;
 }
 
 const DRAW_DEFS: Record<DrawKind, DrawDef> = {
-  containment: { featureType: "containment_line", geometryType: "LINE", layerKey: "planning_overlays", styleKey: "containment", label: "Containment", icon: Route, minVertices: 2 },
-  route: { featureType: "route", geometryType: "LINE", layerKey: "planning_overlays", styleKey: "route", label: "Route", icon: Route, minVertices: 2 },
-  task_route: { featureType: "task_route", geometryType: "LINE", layerKey: "tasks", styleKey: "task_route", label: "Task Route", icon: Route, minVertices: 2 },
-  op_task_area: { featureType: "task_area", geometryType: "POLYGON", layerKey: "tasks", styleKey: "task_area", label: "Task Area", icon: Hexagon, minVertices: 3 },
-  assignment: { featureType: "assignment_area", geometryType: "POLYGON", layerKey: "assignments", styleKey: "assignment_area", label: "Assignment", icon: Hexagon, minVertices: 3 },
+  containment: { featureType: "containment_line", geometryType: "LINE", shape: "line", layerKey: "planning_overlays", styleKey: "containment", label: "Containment", icon: Route, minVertices: 2 },
+  route: { featureType: "route", geometryType: "LINE", shape: "line", layerKey: "planning_overlays", styleKey: "route", label: "Route", icon: Route, minVertices: 2 },
+  task_route: { featureType: "task_route", geometryType: "LINE", shape: "line", layerKey: "tasks", styleKey: "task_route", label: "Task Route", icon: Route, minVertices: 2 },
+  op_task_area: { featureType: "task_area", geometryType: "POLYGON", shape: "polygon", layerKey: "tasks", styleKey: "task_area", label: "Task Area", icon: Hexagon, minVertices: 3 },
+  assignment: { featureType: "assignment_area", geometryType: "POLYGON", shape: "polygon", layerKey: "assignments", styleKey: "assignment_area", label: "Assignment", icon: Hexagon, minVertices: 3 },
+  sketch_point: { featureType: "planning_sketch", geometryType: "POINT", shape: "point", layerKey: "planning_overlays", styleKey: "planning_sketch", label: "Point", icon: Circle, minVertices: 1, autoFinishAt: 1, sketchSubtype: "draw_point", featureLabel: "Point sketch" },
+  sketch_line: { featureType: "planning_sketch", geometryType: "LINE", shape: "line", layerKey: "planning_overlays", styleKey: "planning_sketch", label: "Line", icon: Minus, minVertices: 2, sketchSubtype: "draw_line", featureLabel: "Line sketch" },
+  sketch_polygon: { featureType: "planning_sketch", geometryType: "POLYGON", shape: "polygon", layerKey: "planning_overlays", styleKey: "planning_sketch", label: "Polygon", icon: Shapes, minVertices: 3, sketchSubtype: "draw_polygon", featureLabel: "Polygon sketch" },
+  sketch_rectangle: { featureType: "planning_sketch", geometryType: "POLYGON", shape: "rectangle", layerKey: "planning_overlays", styleKey: "planning_sketch", label: "Rectangle", icon: Square, minVertices: 2, autoFinishAt: 2, sketchSubtype: "draw_rectangle", featureLabel: "Rectangle sketch" },
 };
 
 const OPERATIONAL_LINE_KINDS: DrawKind[] = ["containment", "route", "task_route"];
 const OPERATIONAL_AREA_KINDS: DrawKind[] = ["op_task_area", "assignment"];
+const SKETCH_KINDS: DrawKind[] = ["sketch_point", "sketch_line", "sketch_polygon", "sketch_rectangle"];
 
 function lineToWkt(vertices: L.LatLng[]): string {
   return `LINESTRING(${vertices.map((v) => `${v.lng.toFixed(7)} ${v.lat.toFixed(7)}`).join(", ")})`;
 }
 
+function ringToWkt(ring: L.LatLng[]): string {
+  const closed = [...ring];
+  const first = closed[0];
+  const last = closed[closed.length - 1];
+  if (first.lat !== last.lat || first.lng !== last.lng) closed.push(first);
+  return `POLYGON((${closed.map((v) => `${v.lng.toFixed(7)} ${v.lat.toFixed(7)}`).join(", ")}))`;
+}
+
 function polygonToWkt(vertices: L.LatLng[]): string {
-  const ring = [...vertices];
-  const first = ring[0];
-  const last = ring[ring.length - 1];
-  if (first.lat !== last.lat || first.lng !== last.lng) ring.push(first);
-  return `POLYGON((${ring.map((v) => `${v.lng.toFixed(7)} ${v.lat.toFixed(7)}`).join(", ")}))`;
+  return ringToWkt(vertices);
+}
+
+// Builds the rectangle whose corners are the bbox of the collected points
+// (any two opposite corners work), mirroring desktop's rectangle_to_wkt.
+function rectangleToWkt(vertices: L.LatLng[]): string {
+  const lats = vertices.map((v) => v.lat);
+  const lons = vertices.map((v) => v.lng);
+  const sw = L.latLng(Math.min(...lats), Math.min(...lons));
+  const ne = L.latLng(Math.max(...lats), Math.max(...lons));
+  return ringToWkt([sw, L.latLng(sw.lat, ne.lng), ne, L.latLng(ne.lat, sw.lng)]);
 }
 
 // Length-weighted midpoint (line) / area-weighted centroid via the shoelace
-// formula (polygon) — mirrors feature_builder.py's centroid_lonlat.
-function drawnCentroid(geometryType: "LINE" | "POLYGON", vertices: L.LatLng[]): { lat: number; lon: number } {
+// formula (polygon, rectangle) — mirrors feature_builder.py's centroid_lonlat.
+// A single point is its own centroid (handled by the fallback below).
+function drawnCentroid(shape: DrawShape, vertices: L.LatLng[]): { lat: number; lon: number } {
   const fallback = {
     lat: vertices.reduce((s, v) => s + v.lat, 0) / vertices.length,
     lon: vertices.reduce((s, v) => s + v.lng, 0) / vertices.length,
   };
-  if (geometryType === "POLYGON") {
+  if (shape === "polygon" || shape === "rectangle") {
     const ring = [...vertices];
     if (ring[0].lat !== ring[ring.length - 1].lat || ring[0].lng !== ring[ring.length - 1].lng) ring.push(ring[0]);
     let area2 = 0, cx = 0, cy = 0;
@@ -213,19 +245,28 @@ function drawnCentroid(geometryType: "LINE" | "POLYGON", vertices: L.LatLng[]): 
   return { lon: mx / total, lat: my / total };
 }
 
+function drawnGeometryWkt(shape: DrawShape, vertices: L.LatLng[]): string {
+  if (shape === "point") return `POINT(${vertices[0].lng.toFixed(7)} ${vertices[0].lat.toFixed(7)})`;
+  if (shape === "line") return lineToWkt(vertices);
+  if (shape === "rectangle") return rectangleToWkt(vertices);
+  return polygonToWkt(vertices);
+}
+
 function buildDrawnFeatureBody(kind: DrawKind, vertices: L.LatLng[], username: string | null): Record<string, unknown> {
   const def = DRAW_DEFS[kind];
-  const wkt = def.geometryType === "LINE" ? lineToWkt(vertices) : polygonToWkt(vertices);
-  const { lat, lon } = drawnCentroid(def.geometryType, vertices);
+  const wkt = drawnGeometryWkt(def.shape, vertices);
+  const { lat, lon } = drawnCentroid(def.shape, vertices);
   const lats = vertices.map((v) => v.lat);
   const lons = vertices.map((v) => v.lng);
+  const isSketch = def.sketchSubtype != null;
   return {
     feature_type: def.featureType,
+    feature_subtype: def.sketchSubtype ?? null,
     geometry_type: def.geometryType,
-    label: def.label,
+    label: def.featureLabel ?? def.label,
     status: "active",
     source_module: "gis.web_incident_map",
-    source_record_type: "operational_geometry",
+    source_record_type: isSketch ? "drawing" : "operational_geometry",
     source_record_id: "",
     geometry_wkt: wkt,
     centroid_lat: lat,
@@ -234,7 +275,7 @@ function buildDrawnFeatureBody(kind: DrawKind, vertices: L.LatLng[], username: s
     bbox_min_lon: Math.min(...lons),
     bbox_max_lat: Math.max(...lats),
     bbox_max_lon: Math.max(...lons),
-    is_planning_only: false,
+    is_planning_only: isSketch,
     is_visible: true,
     is_locked: false,
     layer_key: def.layerKey,
@@ -429,9 +470,12 @@ export default function IncidentMapPage() {
     map.on("zoomend", () => setZoom(map.getZoom()));
     map.on("click", (e: L.LeafletMouseEvent) => {
       if (drawLiveRef.current.kind) {
+        const kind = drawLiveRef.current.kind;
         drawVerticesRef.current = [...drawVerticesRef.current, e.latlng];
         setDrawVertexCount(drawVerticesRef.current.length);
         redrawPreview();
+        const autoFinishAt = DRAW_DEFS[kind].autoFinishAt;
+        if (autoFinishAt != null && drawVerticesRef.current.length >= autoFinishAt) finishDraw();
         return;
       }
       const live = placementLiveRef.current;
@@ -833,12 +877,31 @@ export default function IncidentMapPage() {
             </div>
             <div className="im-rgroup">
               <div className="im-rgroup-buttons wrap">
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Circle size={16} /><span>Point</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Minus size={16} /><span>Line</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Shapes size={16} /><span>Polygon</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Square size={16} /><span>Rectangle</span></button>
+                {SKETCH_KINDS.map((kind) => {
+                  const def = DRAW_DEFS[kind];
+                  const Icon = def.icon;
+                  const hint = def.autoFinishAt != null
+                    ? `Click the map to place a ${def.label.toLowerCase()} sketch`
+                    : `Click the map to add points, double-click to finish the ${def.label.toLowerCase()} sketch (min ${def.minVertices} points)`;
+                  return (
+                    <button
+                      key={kind}
+                      className={"im-rbtn" + (drawKind === kind ? " active" : "")}
+                      type="button"
+                      title={hint}
+                      onClick={() => {
+                        if (drawKind === kind) {
+                          clearDraw();
+                          return;
+                        }
+                        armDraw(kind);
+                        appendLog(def.autoFinishAt != null ? `${hint}.` : `${hint} — Esc to cancel.`);
+                      }}
+                    ><Icon size={16} /><span>{def.label}</span></button>
+                  );
+                })}
               </div>
-              <span className="im-rgroup-label">Draw <span className="im-soon">Soon</span></span>
+              <span className="im-rgroup-label">Draw</span>
             </div>
             <div className="im-rgroup">
               <div className="im-rgroup-buttons wrap">

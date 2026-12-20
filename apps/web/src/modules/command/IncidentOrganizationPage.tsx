@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSession } from "../../auth/SessionContext";
 import { searchPersonnel } from "../../api/endpoints";
 import type { OrgPosition } from "../../api/types";
+import { formatNameWithRank } from "../../utils/personnelDisplay";
 import { useOperationalPeriods } from "../planning/operationalPeriods/hooks";
 import { useDownloadForm } from "../forms/hooks";
 import { useOrg, useOrgWrites } from "./hooks";
@@ -369,7 +370,7 @@ export default function IncidentOrganizationPage() {
                   <select id="org-person-select" required value={person} onChange={(e) => setPerson(e.target.value)}>
                     <option value="">Select person</option>
                     {people.data.map((p) => (
-                      <option key={p.person_record} value={p.person_record}>{p.name} · {p.person_id}</option>
+                      <option key={p.person_record} value={p.person_record}>{formatNameWithRank(p.name, p.rank)} · {p.person_id}</option>
                     ))}
                   </select>
                 </div>

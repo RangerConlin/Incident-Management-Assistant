@@ -11,6 +11,7 @@ export interface PersonnelSummary {
   first_name?: string;
   last_name?: string;
   name: string;
+  rank?: string | null;
   primary_role?: string | null;
 }
 
@@ -675,6 +676,7 @@ export interface CheckinRosterRow {
   person_record: number;
   person_id: string;
   name: string;
+  rank?: string | null;
   role: string | null;
   team: string;
   phone: string;
@@ -689,6 +691,7 @@ export interface MasterPersonnelSummary {
   person_record: number;
   person_id: string;
   name: string;
+  rank?: string | null;
   primary_role: string | null;
   phone: string | null;
   callsign?: string;

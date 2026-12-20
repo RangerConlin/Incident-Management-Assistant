@@ -391,6 +391,7 @@ def fetch_roster(
         visible_id = (identity or {}).get("person_id") or ""
         callsign = (identity or {}).get("callsign") or ""
         phone = (identity or {}).get("phone") or ""
+        rank = (identity or {}).get("rank") or ""
 
         if q:
             t = q.strip().lower()
@@ -424,6 +425,7 @@ def fetch_roster(
             _PERSON_RECORD: prec,
             "person_id": visible_id,
             "name": name,
+            "rank": rank,
             "role": (identity or {}).get("primary_role") or (identity or {}).get("role"),
             "team": assigned_to or "—",
             "team_id": None,

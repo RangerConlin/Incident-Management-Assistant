@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sarapp_db.mongo.collection_names import IncidentCollections, MasterCollections
 from sarapp_db.mongo.database_manager import get_incident_db, get_master_db
 from sarapp_db.mongo.repository import BaseRepository
+from sarapp_db.services.resource_status_sync import clear_personnel_assignment, set_personnel_assignment
 
 router = APIRouter()
 
@@ -81,6 +82,19 @@ def _require_person(person_record: int) -> dict[str, Any]:
     return doc
 
 
+def _format_name_with_rank(name: str | None, rank: str | None) -> str:
+    """Return ``name`` prefixed with ``rank`` for display, e.g. "Capt Jane Smith"."""
+    clean_name = (name or "").strip()
+    clean_rank = (rank or "").strip()
+    if not clean_rank:
+        return clean_name
+    if not clean_name:
+        return clean_rank
+    if clean_name.lower().startswith(clean_rank.lower() + " "):
+        return clean_name
+    return f"{clean_rank} {clean_name}"
+
+
 def _person_name(person_record: object) -> str:
     try:
         record = int(person_record)
@@ -90,7 +104,7 @@ def _person_name(person_record: object) -> str:
         doc = _personnel_repo().find_one({"person_record": record})
     except Exception:
         doc = None
-    return str((doc or {}).get("name") or "").strip()
+    return _format_name_with_rank((doc or {}).get("name"), (doc or {}).get("rank"))
 
 
 def _bucket_for_assignment_type(assignment_type: str) -> tuple[str, bool] | None:
@@ -518,6 +532,7 @@ def add_assignment(incident_id: str, body: AddAssignmentRequest) -> dict[str, An
         "trainee": trainee,
     })
     repo.update_one(doc["_id"], {bucket: assignments})
+    set_personnel_assignment(incident_id, body.person_record, assigned_to=None, bump_to_assigned=True)
     return {"assignment_id": _assignment_key(body.position_id, bucket, body.person_record)}
 
 
@@ -544,6 +559,7 @@ def end_assignment(incident_id: str, assignment_id: str, body: EndAssignmentRequ
         assignments.append(item)
     if changed:
         repo.update_one(doc["_id"], {bucket: assignments})
+        clear_personnel_assignment(incident_id, person_record)
     return {"ok": True}
 
 

@@ -92,9 +92,7 @@ def _rank_display_text(rank_row: dict[str, Any]) -> str:
     short = _clean_text(rank_row.get("short_display"))
     if short:
         return short
-    if code and name and code != name:
-        return f"{code} - {name}"
-    return name or code
+    return code or name
 
 
 def _rank_value_text(rank_row: dict[str, Any]) -> str:

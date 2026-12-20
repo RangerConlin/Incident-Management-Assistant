@@ -162,7 +162,7 @@
             "connect_code": "DEMO-0001",
             "server_url": "",
             "last_status": "online",
-            "last_checked": "2026-10-25T05:42:35.098693+00:00"
+            "last_checked": "2026-12-20T09:08:39.535735+00:00"
         },
         {
             "id": "fb8918a91ed446ccae626706c6d0a762",
@@ -170,12 +170,12 @@
             "connect_code": "OURS-9165",
             "server_url": "",
             "last_status": "online",
-            "last_checked": "2026-10-25T05:42:35.756807+00:00"
+            "last_checked": "2026-12-20T09:08:40.224376+00:00"
         }
     ],
     "lastConnectionId": "9f574424680e47e5b19f1d417523f8f8",
     "rememberLogin": true,
     "rememberedUsername": "1001",
     "rememberedRole": "Incident Commander",
-    "rememberedPassword": "AQAAANCMnd8BFdERjHoAwE/Cl+sBAAAATOJFaZQfFk2fFlpalmNDNgAAAAACAAAAAAAQZgAAAAEAACAAAABkq+1oHChKMSB1mGoSeHgT4us4xqtvdn2yzjInsDCbMwAAAAAOgAAAAAIAACAAAADTIR1lazCFLN2bNiS+tjPZ2D2Zunn5p0nkAEOIVkazBxAAAABcu3wTLn7TWWZq35iCtC+xQAAAANNeI7m9j2qyziLfDH/IwJkw+HYGsyDTJvblLJK33+u8J1IwzMp4rMWmWMwgbRT9zYQpcHu2tR4RAl4VnYDbuNM="
+    "rememberedPassword": "AQAAANCMnd8BFdERjHoAwE/Cl+sBAAAATOJFaZQfFk2fFlpalmNDNgAAAAACAAAAAAAQZgAAAAEAACAAAADHne8PAnKQk/Eyy6EecHcRzPKht9434xEdqVXrtp/h2AAAAAAOgAAAAAIAACAAAAB8aEoO0B0cis3Q3ql7SaVsc7uwWCFtAbZ1p2dBlIaCyBAAAACLb/IsrZPvWJHFvLFErvywQAAAAAjlfmQzl+SAfvk1xGbDw6hVSujPRZrk+CiqgQXLCzy3ffBHOsmBfQokPsa0543NgdkA4+mHye/V9x5J4ZvC7Ss="
 }

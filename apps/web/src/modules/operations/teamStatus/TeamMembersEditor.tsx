@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../api/endpoints";
 import type { CheckinRosterRow, MasterPersonnelSummary } from "../../../api/types";
+import { formatNameWithRank } from "../../../utils/personnelDisplay";
 
 interface Props {
   incidentId: string;
@@ -85,7 +86,9 @@ export default function TeamMembersEditor({ incidentId, memberIds, leaderId, onS
         return (
           <div key={id} className="list-item">
             <span>
-              {person ? `${person.name} (${person.person_id})` : `Person #${id} — not on this incident's check-in roster`}
+              {person
+                ? `${formatNameWithRank(person.name, person.rank)} (${person.person_id})`
+                : `Person #${id} — not on this incident's check-in roster`}
               {isLeader && " — Leader"}
             </span>
             <div style={{ display: "flex", gap: 8 }}>
@@ -111,7 +114,7 @@ export default function TeamMembersEditor({ incidentId, memberIds, leaderId, onS
       {available.map((p) => (
         <div key={p.person_record} className="list-item">
           <span>
-            {p.name} ({p.person_id}){p.role ? ` — ${p.role}` : ""}
+            {formatNameWithRank(p.name, p.rank)} ({p.person_id}){p.role ? ` — ${p.role}` : ""}
             {p.checked_in ? "" : " (not checked in)"}
           </span>
           <button style={{ width: "auto" }} onClick={() => addMember(p.person_record)}>
@@ -135,7 +138,7 @@ export default function TeamMembersEditor({ incidentId, memberIds, leaderId, onS
         return (
           <div key={p.person_record} className="list-item">
             <span>
-              {p.name} ({p.person_id}){p.primary_role ? ` — ${p.primary_role}` : ""}
+              {formatNameWithRank(p.name, p.rank)} ({p.person_id}){p.primary_role ? ` — ${p.primary_role}` : ""}
               {onRoster ? "" : " (not on this incident)"}
             </span>
             <button

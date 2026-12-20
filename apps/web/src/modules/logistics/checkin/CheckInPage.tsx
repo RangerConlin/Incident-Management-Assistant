@@ -14,6 +14,7 @@ import type {
   MasterVehicle,
 } from "../../../api/types";
 import { useSession } from "../../../auth/SessionContext";
+import { formatNameWithRank } from "../../../utils/personnelDisplay";
 import { useCheckInResource } from "../resourceStatus/hooks";
 import {
   PERSONNEL_STATUS_OPTIONS,
@@ -104,7 +105,14 @@ function PersonnelCheckIn({ incidentId }: { incidentId: string }) {
   const notYetCheckedIn = searchResults.filter((p) => !rosterRecords.has(p.person_record));
 
   const columns: ColumnDef<CheckinRosterRow>[] = [
-    { key: "name", header: "Name", sortable: true, sortValue: (r) => r.name, defaultWidth: 180 },
+    {
+      key: "name",
+      header: "Name",
+      sortable: true,
+      sortValue: (r) => r.name,
+      render: (r) => formatNameWithRank(r.name, r.rank),
+      defaultWidth: 180,
+    },
     { key: "person_id", header: "Person ID", defaultWidth: 110 },
     { key: "role", header: "Role", defaultWidth: 130, render: (r) => r.role ?? "—" },
     { key: "team", header: "Team", defaultWidth: 130 },
@@ -193,7 +201,7 @@ function PersonnelCheckIn({ incidentId }: { incidentId: string }) {
             <tbody>
               {notYetCheckedIn.map((p: MasterPersonnelSummary) => (
                 <tr key={p.person_record}>
-                  <td style={{ fontWeight: 600 }}>{p.name}</td>
+                  <td style={{ fontWeight: 600 }}>{formatNameWithRank(p.name, p.rank)}</td>
                   <td>{p.person_id}</td>
                   <td>{p.primary_role ?? "—"}</td>
                   <td>
@@ -226,7 +234,9 @@ function PersonnelCheckIn({ incidentId }: { incidentId: string }) {
       )}
 
       <div className="logistics-toolbar">
-        <span className="muted">{selected ? `Selected: ${selected.name}` : "Select a person below to apply a status."}</span>
+        <span className="muted">
+          {selected ? `Selected: ${formatNameWithRank(selected.name, selected.rank)}` : "Select a person below to apply a status."}
+        </span>
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
           {STATUS_ACTIONS.map((a) => (
             <button

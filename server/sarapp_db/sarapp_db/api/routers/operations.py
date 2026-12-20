@@ -12,6 +12,7 @@ from sarapp_db.mongo.client import get_db
 from sarapp_db.mongo.collection_names import IncidentCollections, MasterCollections
 from sarapp_db.mongo.database_manager import get_master_db
 from sarapp_db.mongo.repository import BaseRepository
+from sarapp_db.services.resource_status_sync import clear_personnel_assignment, set_personnel_assignment
 
 router = APIRouter()
 
@@ -110,6 +111,19 @@ def _find_incident_person(incident_id: str, person_record) -> Optional[dict]:
         return None
 
 
+def _format_name_with_rank(name: str | None, rank: str | None) -> str:
+    """Return ``name`` prefixed with ``rank`` for display, e.g. "Capt Jane Smith"."""
+    clean_name = (name or "").strip()
+    clean_rank = (rank or "").strip()
+    if not clean_rank:
+        return clean_name
+    if not clean_name:
+        return clean_rank
+    if clean_name.lower().startswith(clean_rank.lower() + " "):
+        return clean_name
+    return f"{clean_rank} {clean_name}"
+
+
 def _resolve_leader(incident_id: str, team_doc: dict) -> tuple[str, str]:
     """Return (leader_name, leader_phone) resolved from personnel if needed."""
     leader_name = team_doc.get("leader_name") or ""
@@ -119,9 +133,10 @@ def _resolve_leader(incident_id: str, team_doc: dict) -> tuple[str, str]:
         p = _find_incident_person(incident_id, pid)
         if p:
             if not leader_name:
-                leader_name = p.get("name") or (
+                base_name = p.get("name") or (
                     ((p.get("first_name") or "") + " " + (p.get("last_name") or "")).strip()
                 )
+                leader_name = _format_name_with_rank(base_name, p.get("rank"))
             if not leader_phone:
                 leader_phone = p.get("phone") or ""
     return leader_name, leader_phone
@@ -555,6 +570,10 @@ def create_team(incident_id: str, body: dict[str, Any]) -> dict:
         "readiness_status": body.get("readiness_status"),
     }
     doc = repo.insert_one(doc)
+    if doc["member_person_records"]:
+        team_name = doc.get("name") or doc.get("callsign") or f"Team {int_id}"
+        for person_record in doc["member_person_records"]:
+            set_personnel_assignment(incident_id, person_record, assigned_to=team_name)
     return _strip(doc)
 
 
@@ -580,10 +599,12 @@ def update_team(incident_id: str, team_id: int, body: dict[str, Any]) -> dict:
     body.pop("int_id", None)
     if "members_json" in body:
         raise HTTPException(422, "Use member_person_records for team personnel")
+    previous_members: set[int] = set()
+    new_members: set[int] | None = None
     if "member_person_records" in body:
-        body["member_person_records"] = [
-            int(value) for value in (body.get("member_person_records") or [])
-        ]
+        new_members = {int(value) for value in (body.get("member_person_records") or [])}
+        body["member_person_records"] = sorted(new_members)
+        previous_members = set(_parse_id_list(doc.get("member_person_records")))
     if "team_type" in body and "operational_unit_id" not in body:
         # If this edit is changing the team to an aircraft type and isn't
         # also explicitly picking a unit, auto-slot under the Air
@@ -593,7 +614,16 @@ def update_team(incident_id: str, team_id: int, body: dict[str, Any]) -> dict:
             if air_ops_id is not None:
                 body["operational_unit_id"] = air_ops_id
     repo.update_one(doc["_id"], body)
-    return _strip(repo.find_by_id(doc["_id"]))
+    updated = _strip(repo.find_by_id(doc["_id"]))
+
+    if new_members is not None:
+        team_name = updated.get("name") or updated.get("callsign") or f"Team {team_id}"
+        for person_record in new_members - previous_members:
+            set_personnel_assignment(incident_id, person_record, assigned_to=team_name)
+        for person_record in previous_members - new_members:
+            clear_personnel_assignment(incident_id, person_record, clear_team=True)
+
+    return updated
 
 
 @router.delete("/incidents/{incident_id}/operations/teams/{team_id}")

@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as api from "../../../api/endpoints";
 import type { TaskDetail } from "../../../api/types";
+import { formatNameWithRank } from "../../../utils/personnelDisplay";
 import { WORKSPACES } from "../../workspaces/config";
 import { useAddTaskTeam, useRemoveTaskTeam, useSetTaskTeamPrimary, useSetTaskTeamSortie } from "./hooks";
 
@@ -41,7 +42,10 @@ export default function TeamsTab({ incidentId, task }: { incidentId: string; tas
   const personByRecord = useMemo(() => {
     const map = new Map<number, string>();
     for (const r of personnelRoster) {
-      if (r.person_record != null) map.set(Number(r.person_record), String(r.name ?? r.person_id ?? r.person_record));
+      if (r.person_record != null) {
+        const displayName = r.name ? formatNameWithRank(String(r.name), r.rank ? String(r.rank) : null) : null;
+        map.set(Number(r.person_record), displayName || String(r.person_id ?? r.person_record));
+      }
     }
     return map;
   }, [personnelRoster]);

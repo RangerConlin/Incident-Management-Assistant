@@ -5,6 +5,7 @@ import DataTable, { type ColumnDef } from "../../../components/table/DataTable";
 import StatusPill from "../../../components/table/StatusPill";
 import type { CheckinRosterRow } from "../../../api/types";
 import { useSession } from "../../../auth/SessionContext";
+import { formatNameWithRank } from "../../../utils/personnelDisplay";
 import { useCheckinHistory, useCheckinRoster, useSetCheckinStatus } from "../checkin/hooks";
 
 const STATUS_FILTER_OPTIONS = [
@@ -48,7 +49,14 @@ export default function PersonnelManagerPage() {
   }, [roster]);
 
   const columns: ColumnDef<CheckinRosterRow>[] = [
-    { key: "name", header: "Name", sortable: true, sortValue: (r) => r.name, defaultWidth: 190 },
+    {
+      key: "name",
+      header: "Name",
+      sortable: true,
+      sortValue: (r) => r.name,
+      render: (r) => formatNameWithRank(r.name, r.rank),
+      defaultWidth: 190,
+    },
     { key: "person_id", header: "ID", defaultWidth: 100 },
     { key: "role", header: "Role", defaultWidth: 140, render: (r) => r.role ?? "—" },
     { key: "team", header: "Team", defaultWidth: 140, render: (r) => r.team || "—" },
@@ -164,7 +172,7 @@ function PersonnelHistoryDialog({
     <div className="modal-backdrop open">
       <div className="modal" style={{ maxWidth: 560 }}>
         <h3>
-          Status History — {person.name} {person.person_id ? `(${person.person_id})` : ""}
+          Status History — {formatNameWithRank(person.name, person.rank)} {person.person_id ? `(${person.person_id})` : ""}
         </h3>
         {isLoading ? (
           <p>Loading…</p>
