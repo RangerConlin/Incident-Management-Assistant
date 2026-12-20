@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QLineEdit, QMenu, QWidget
 from modules.gis.map_window.map_canvas import BASEMAPS, TOOL_PAN, TOOL_SELECT, TOOL_ZOOM_IN_BOX, TOOL_ZOOM_OUT_BOX
 from modules.gis.map_window.ribbon.ribbon_group import RibbonGroup
 from modules.gis.map_window.ribbon.ribbon_tab_page import RibbonTabPage
+from modules.gis.map_window.search.search_dropdown import SearchResultsDropdown
 from modules.gis.services.layer_registry import get_default_layer_registry
 from styles.map_icons import (
     icon_clear,
@@ -117,6 +118,14 @@ class HomeTab(RibbonTabPage):
         search_edit.returnPressed.connect(lambda: self._window.on_geocoder_search(search_edit.text()))
         group.add_widget(search_edit)
 
+        self._search_dropdown = SearchResultsDropdown(search_edit)
+        self._window.search.localResultsReady.connect(self._search_dropdown.set_local_results)
+        self._window.search.geocodeResultReady.connect(self._search_dropdown.set_geocode_result)
+        self._search_dropdown.featureActivated.connect(self._window.on_search_feature_activated)
+        self._search_dropdown.geocodeActivated.connect(
+            lambda result: self._window.map_canvas.center_on(result.latitude, result.longitude, 15)
+        )
+
         group.add_button(
             "Search",
             icon=icon_search(),
@@ -126,7 +135,7 @@ class HomeTab(RibbonTabPage):
             "Coords",
             icon=icon_coordinate_entry(),
             tooltip="Coordinate Entry",
-            on_click=lambda: self._window.bottom_panel.show_tab("coordinates"),
+            on_click=self._window.open_coordinate_entry_dialog,
         )
         group.add_button(
             "Location",

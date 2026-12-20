@@ -1,4 +1,4 @@
-"""IncidentMapWindow: the top-level ribbon + map canvas + bottom panel window.
+"""IncidentMapWindow: the top-level ribbon + map canvas window.
 
 Opened from main.py via `_open_panel(IncidentMapWindow(...), "Incident Map",
 preferred_size=(1600, 1000))`. Not an ADS dock — a self-contained floating
@@ -10,26 +10,26 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMessageBox,
-    QSplitter,
     QVBoxLayout,
     QWidget,
 )
 
-from modules.gis.map_window.bottom_panel import BottomPanel
 from modules.gis.map_window.contextual_strip import ContextualStrip
 from modules.gis.map_window.map_canvas import MapCanvas
+from modules.gis.map_window.map_toast import MapToast
 from modules.gis.map_window.ribbon.home_tab import HomeTab
 from modules.gis.map_window.ribbon.incident_tab import IncidentTab
 from modules.gis.map_window.ribbon.ribbon_group import RibbonGroup
 from modules.gis.map_window.ribbon.ribbon_widget import RibbonWidget
 from modules.gis.map_window.search.map_search import MapSearchController
 from modules.gis.map_window.tools.buffer_dialog import BufferDialog
+from modules.gis.map_window.tools.coordinate_entry_dialog import CoordinateEntryDialog
 from modules.gis.map_window.tools.draw_tools import (
     line_to_wkt,
     points_to_wkt,
@@ -84,6 +84,7 @@ class IncidentMapWindow(QMainWindow):
         self._selected_feature: SpatialFeature | None = None
         self._features_by_id: dict[str, SpatialFeature] = {}
         self._located_team_ids: set[int] = set()
+        self._coordinate_dialog: CoordinateEntryDialog | None = None
 
         central = QWidget(self)
         self.setCentralWidget(central)
@@ -99,6 +100,7 @@ class IncidentMapWindow(QMainWindow):
 
         self.map_canvas = MapCanvas(self)
         self.map_canvas.mapReady.connect(self._refresh_team_markers)
+        self.map_toast = MapToast(self.map_canvas)
 
         self.home_tab = HomeTab(self)
         self.ribbon.add_tab("home", "Home", self.home_tab)
@@ -108,15 +110,7 @@ class IncidentMapWindow(QMainWindow):
             self.ribbon.add_tab(stub_key, stub_title, self._build_placeholder_tab(stub_title))
         self.ribbon.set_current_tab("home")
 
-        self.bottom_panel = BottomPanel(self)
-
-        splitter = QSplitter(Qt.Orientation.Vertical, self)
-        splitter.setChildrenCollapsible(False)
-        splitter.addWidget(self.map_canvas)
-        splitter.addWidget(self.bottom_panel)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 0)
-        outer_layout.addWidget(splitter, 1)
+        outer_layout.addWidget(self.map_canvas, 1)
 
         self._build_status_bar()
         self._wire_signals()
@@ -167,11 +161,7 @@ class IncidentMapWindow(QMainWindow):
         self.map_canvas.mapClickedForPlacement.connect(self._on_map_click_for_placement)
         self.map_canvas.toolChanged.connect(self.contextual_strip.set_active_tool)
 
-        self.search.localResultsReady.connect(self._on_local_search_results)
         self.search.geocodeResultReady.connect(self._on_geocode_result)
-
-        self.bottom_panel.coordinateSubmitted.connect(lambda lat, lon: self.map_canvas.center_on(lat, lon, 14))
-        self.bottom_panel.featureTableRowActivated.connect(self._on_feature_table_row_activated)
 
         self.contextual_strip.connect_open_details(self.on_open_feature_details)
         self.contextual_strip.connect_edit_vertices(self.on_edit_vertices)
@@ -237,11 +227,6 @@ class IncidentMapWindow(QMainWindow):
         features = self.repository.list_features()
         self._features_by_id = {str(f.id): f for f in features if f.id is not None}
         self.search.set_feature_index(features)
-        rows = [
-            (str(f.id), f.feature_type.value, f.label, f.layer_key)
-            for f in features
-        ]
-        self.bottom_panel.set_feature_rows(rows)
         for feature in features:
             coords = self._geometry_wkt_to_latlon_coords(feature.geometry_wkt)
             if coords:
@@ -270,15 +255,25 @@ class IncidentMapWindow(QMainWindow):
             return
         self.search.search_geocoder(text)
 
-    def _on_local_search_results(self, features: list[SpatialFeature]) -> None:
-        self.bottom_panel.set_search_results({"Local Features": [f.label for f in features]})
-
     def _on_geocode_result(self, result) -> None:
         if result is None:
-            self.bottom_panel.set_search_results({"Geocoder": ["No match found."]})
             return
-        self.bottom_panel.set_search_results({"Geocoder": [result.address]})
         self.map_canvas.center_on(result.latitude, result.longitude, 15)
+
+    def on_search_feature_activated(self, feature_id: str) -> None:
+        self._on_feature_selected(feature_id)
+        self.on_zoom_to_selection()
+
+    # -- Coordinate Entry -------------------------------------------------
+    def open_coordinate_entry_dialog(self) -> None:
+        if self._coordinate_dialog is None:
+            self._coordinate_dialog = CoordinateEntryDialog(self)
+            self._coordinate_dialog.goToRequested.connect(
+                lambda lat, lon: self.map_canvas.center_on(lat, lon, 14)
+            )
+        self._coordinate_dialog.show()
+        self._coordinate_dialog.raise_()
+        self._coordinate_dialog.activateWindow()
 
     def on_go_to_my_location(self) -> None:
         QMessageBox.information(
@@ -333,11 +328,13 @@ class IncidentMapWindow(QMainWindow):
                 self.operational_points.place_at(lat, lon)
             except Exception:
                 logger.exception("Failed to persist operational point")
-                self.bottom_panel.append_log("Could not create the operational point; click again to retry.")
+                self.map_toast.show_message(
+                    "Could not create the operational point; click again to retry.", is_error=True
+                )
 
     def _on_feature_created(self, feature: SpatialFeature) -> None:
         self._refresh_feature_index()
-        self.bottom_panel.append_log(f"Created {feature.feature_type.value}: {feature.label}")
+        self.map_toast.show_message(f"Created {feature.feature_type.value}: {feature.label}")
 
     # -- Operational Points --------------------------------------------------
     def start_operational_point(self, feature_type_value: str) -> None:
@@ -354,7 +351,7 @@ class IncidentMapWindow(QMainWindow):
             logger.warning("Unsupported operational point type: %s", feature_type_value)
             return
         self.map_canvas.activate_tool("select")
-        self.bottom_panel.append_log(f"Click the map to place a {definition.display_name}.")
+        self.map_toast.show_message(f"Click the map to place a {definition.display_name}.")
 
     def _disarm_operational_tools(
         self,
@@ -397,7 +394,7 @@ class IncidentMapWindow(QMainWindow):
             return
         self.map_canvas.cancel_active_draw()
         self.map_canvas.activate_tool(self.operational_geometry.draw_tool_key)
-        self.bottom_panel.append_log(
+        self.map_toast.show_message(
             f"Click the map to draw a {definition.display_name}; double-click to finish."
         )
 
@@ -414,11 +411,11 @@ class IncidentMapWindow(QMainWindow):
             try:
                 self.operational_geometry.complete(lonlat)
             except ValueError:
-                self.bottom_panel.append_log("Not enough vertices; keep drawing and double-click to finish.")
+                self.map_toast.show_message("Not enough vertices; keep drawing and double-click to finish.")
                 return
             except Exception:
                 logger.exception("Failed to persist operational geometry")
-                self.bottom_panel.append_log("Could not create the feature; draw it again to retry.")
+                self.map_toast.show_message("Could not create the feature; draw it again to retry.", is_error=True)
                 return
             self.map_canvas.activate_tool("select")
             return
@@ -560,9 +557,6 @@ class IncidentMapWindow(QMainWindow):
         self.contextual_strip.set_selection(None)
         self._refresh_feature_index()
 
-    def _on_feature_table_row_activated(self, feature_id: str) -> None:
-        self._on_feature_selected(feature_id)
-
     def _duplicate_feature(self, feature: SpatialFeature) -> None:
         if self.repository is None:
             return
@@ -650,7 +644,7 @@ class IncidentMapWindow(QMainWindow):
                     self.map_canvas.remove_feature(feature.id)
 
     def on_open_layer_manager(self) -> None:
-        self.bottom_panel.show_tab("feature_table")
+        QMessageBox.information(self, "Layer Manager", "A dedicated layer manager is coming soon.")
 
     # -- Escape -----------------------------------------------------------
     def _on_escape(self) -> None:

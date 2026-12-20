@@ -3,6 +3,16 @@ import { useSession } from "../../auth/SessionContext";
 import StatusPill from "../../components/table/StatusPill";
 import { useHazards, useIcs208, useSaveIcs208 } from "./hooks";
 
+function localTimestamp(value: unknown): string {
+  if (!value) return "";
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+}
+function utcTimestamp(value: string): string {
+  return value ? new Date(value).toISOString().replace(/\.\d{3}Z$/, "Z") : "";
+}
+
 // Matches routers/safety.py's ICS208Body exactly — a single upserted doc per
 // op_period, no server-side "briefing block" generation (that's desktop-only
 // assistive UI over this same hazard data). The hazard list on the left is a
@@ -113,11 +123,11 @@ export default function SafetyMessagePage() {
 
             <h3 style={{ marginTop: 20 }}>Operational Period</h3>
             <div className="detail-header">
-              <div className="field"><label>From</label><input value={form.op_period_from} onChange={(e) => set("op_period_from", e.target.value)} placeholder="e.g. 2026-06-23T06:00" /></div>
-              <div className="field"><label>To</label><input value={form.op_period_to} onChange={(e) => set("op_period_to", e.target.value)} placeholder="e.g. 2026-06-23T18:00" /></div>
+              <div className="field"><label>From</label><input type="datetime-local" step="1" value={localTimestamp(form.op_period_from)} onChange={(e) => set("op_period_from", utcTimestamp(e.target.value))} /></div>
+              <div className="field"><label>To</label><input type="datetime-local" step="1" value={localTimestamp(form.op_period_to)} onChange={(e) => set("op_period_to", utcTimestamp(e.target.value))} /></div>
               <div className="field"><label>Prepared By</label><input value={form.prepared_by_name} onChange={(e) => set("prepared_by_name", e.target.value)} /></div>
               <div className="field"><label>Position</label><input value={form.prepared_by_position} onChange={(e) => set("prepared_by_position", e.target.value)} /></div>
-              <div className="field"><label>Prepared At</label><input value={form.prepared_by_datetime} onChange={(e) => set("prepared_by_datetime", e.target.value)} placeholder="e.g. 2026-06-23T07:10" /></div>
+              <div className="field"><label>Prepared At</label><input type="datetime-local" step="1" value={localTimestamp(form.prepared_by_datetime)} onChange={(e) => set("prepared_by_datetime", utcTimestamp(e.target.value))} /></div>
             </div>
           </div>
 

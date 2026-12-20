@@ -18,3 +18,11 @@ export function useArchiveSpatialFeature(incidentId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["incident", incidentId, "spatial_features"] }),
   });
 }
+
+export function useCreateSpatialFeature(incidentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.createSpatialFeature(incidentId, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["incident", incidentId, "spatial_features"] }),
+  });
+}

@@ -6,6 +6,7 @@ import { useSession } from "../../../auth/SessionContext";
 import {
   useAddWorkAssignmentResource,
   useAssignWorkAssignmentResource,
+  useCreateResourceRequestFromRequirement,
   useLinkWorkAssignmentTask,
   useRemoveWorkAssignmentAssignment,
   useRemoveWorkAssignmentResource,
@@ -39,6 +40,7 @@ export default function WorkAssignmentDetailPage() {
   const removeResource = useRemoveWorkAssignmentResource(incidentId!, id);
   const assignResource = useAssignWorkAssignmentResource(incidentId!, id);
   const removeAssignment = useRemoveWorkAssignmentAssignment(incidentId!, id);
+  const createResourceRequest = useCreateResourceRequestFromRequirement(incidentId!, id);
   const linkTask = useLinkWorkAssignmentTask(incidentId!, id);
   const unlinkTask = useUnlinkWorkAssignmentTask(incidentId!, id);
 
@@ -221,9 +223,29 @@ export default function WorkAssignmentDetailPage() {
                       {r.quantity_gap > 0 && ` · gap ${r.quantity_gap}`}
                     </span>
                   </div>
-                  <button className="secondary" style={{ width: "auto" }} onClick={() => removeResource.mutate(r.id)}>
-                    Remove Requirement
-                  </button>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    {r.logistics_request_id ? (
+                      <a
+                        className="secondary"
+                        style={{ width: "auto", textAlign: "center" }}
+                        href={`#/logistics/resource-requests/${r.logistics_request_id}`}
+                      >
+                        View Resource Request
+                      </a>
+                    ) : (
+                      <button
+                        className="secondary"
+                        style={{ width: "auto" }}
+                        disabled={createResourceRequest.isPending}
+                        onClick={() => createResourceRequest.mutate({ wa, requirement: r, createdById: user?.username })}
+                      >
+                        {createResourceRequest.isPending ? "Creating…" : "Create Resource Request"}
+                      </button>
+                    )}
+                    <button className="secondary" style={{ width: "auto" }} onClick={() => removeResource.mutate(r.id)}>
+                      Remove Requirement
+                    </button>
+                  </div>
                 </div>
                 <div style={{ marginTop: 8, marginLeft: 12 }}>
                   {r.assignments.map((a) => (

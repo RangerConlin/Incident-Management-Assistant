@@ -57,21 +57,20 @@ class FakeMapCanvas(QObject):
     def set_basemap(self, key: str) -> None:
         self.calls.append(("set_basemap", key))
 
+    def center_on(self, lat: float, lon: float, zoom: int) -> None:
+        self.calls.append(("center_on", lat, lon, zoom))
 
-class FakeSearch:
+
+class FakeSearch(QObject):
+    localResultsReady = Signal(list)
+    geocodeResultReady = Signal(object)
+
     def __init__(self) -> None:
+        super().__init__()
         self.calls: list[tuple] = []
 
     def query_local_debounced(self, text: str) -> None:
         self.calls.append(("query_local_debounced", text))
-
-
-class FakeBottomPanel:
-    def __init__(self) -> None:
-        self.calls: list[tuple] = []
-
-    def show_tab(self, name: str) -> None:
-        self.calls.append(("show_tab", name))
 
 
 class FakeWindow:
@@ -82,7 +81,6 @@ class FakeWindow:
     def __init__(self) -> None:
         self.map_canvas = FakeMapCanvas()
         self.search = FakeSearch()
-        self.bottom_panel = FakeBottomPanel()
         self.calls: list[tuple] = []
 
     def _record(self, name: str, *args) -> None:
@@ -115,6 +113,12 @@ class FakeWindow:
 
     def on_open_layer_manager(self) -> None:
         self._record("on_open_layer_manager")
+
+    def open_coordinate_entry_dialog(self) -> None:
+        self._record("open_coordinate_entry_dialog")
+
+    def on_search_feature_activated(self, feature_id: str) -> None:
+        self._record("on_search_feature_activated", feature_id)
 
     def on_toggle_layer(self, layer_key: str, checked: bool) -> None:
         self._record("on_toggle_layer", layer_key, checked)

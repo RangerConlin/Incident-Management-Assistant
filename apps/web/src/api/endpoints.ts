@@ -599,6 +599,18 @@ export function addWorkAssignmentResource(incidentId: string, waId: number, body
   );
 }
 
+export function updateWorkAssignmentResource(
+  incidentId: string,
+  waId: number,
+  reqId: number,
+  body: Record<string, unknown>
+) {
+  return api.patch<WorkAssignmentResourceRequirement>(
+    `/api/incidents/${incidentId}/planning/work-assignments/${waId}/resources/${reqId}`,
+    body
+  );
+}
+
 export function removeWorkAssignmentResource(incidentId: string, waId: number, reqId: number) {
   return api.delete<void>(`/api/incidents/${incidentId}/planning/work-assignments/${waId}/resources/${reqId}`);
 }
@@ -908,6 +920,8 @@ export const markChatChannelRead = (incidentId: string, channelId: string, userI
 // ---------------------------------------------------------------------------
 const gisFeaturesBase = (incidentId: string) => `/api/incidents/${encodeURIComponent(incidentId)}/gis/features`;
 export const listSpatialFeatures = (incidentId: string) => api.get<SpatialFeature[]>(gisFeaturesBase(incidentId));
+export const createSpatialFeature = (incidentId: string, body: Record<string, unknown>) =>
+  api.post<SpatialFeature>(gisFeaturesBase(incidentId), body);
 export const archiveSpatialFeature = (incidentId: string, featureId: number) =>
   api.patch<SpatialFeature>(`${gisFeaturesBase(incidentId)}/${featureId}/archive`, {});
 

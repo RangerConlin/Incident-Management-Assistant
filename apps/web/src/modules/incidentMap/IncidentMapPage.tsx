@@ -38,12 +38,211 @@ import {
 import { useSession } from "../../auth/SessionContext";
 import type { SpatialFeature } from "../../api/types";
 import { parseWkt } from "./wkt";
-import { useArchiveSpatialFeature, useSpatialFeatures } from "./hooks";
+import { useArchiveSpatialFeature, useCreateSpatialFeature, useSpatialFeatures } from "./hooks";
 import "./incidentMap.css";
 
 type RibbonTab = "home" | "incident" | "file" | "layers" | "view";
 type BottomTab = "feature-table" | "search-results" | "coordinates" | "timeline" | "downloads" | "log";
 type Basemap = "osm" | "topo";
+
+// Point/area placement kinds — covers both the Home tab's Quick Add group
+// (mirrors QUICK_ADD_KINDS in desktop's modules/gis/map_window/tools/quick_add_tool.py)
+// and the Incident tab's Operational Points group (mirrors OPERATIONAL_POINT_TYPES'
+// primary entries in modules/gis/map_window/operational_point_types.py). Only one
+// can ever be armed at a time, same as desktop's mutually-exclusive tool controllers.
+type PlacementKind = "marker" | "hazard" | "clue" | "task_area" | "lz" | "access_pt" | "roadblock" | "medical" | "comms_site";
+
+interface PlacementDef {
+  featureType: string;
+  layerKey: string;
+  styleKey: string;
+  label: string;
+  icon: typeof MapPin;
+  sourceModule: string;
+  sourceRecordType: string;
+  isArea?: boolean;
+}
+
+const PLACEMENT_DEFS: Record<PlacementKind, PlacementDef> = {
+  marker: { featureType: "planning_sketch", layerKey: "planning_overlays", styleKey: "planning_sketch", label: "Marker", icon: MapPin, sourceModule: "gis.web_incident_map.quick_add", sourceRecordType: "quick_add" },
+  hazard: { featureType: "hazard_zone", layerKey: "hazards", styleKey: "hazard", label: "Hazard", icon: AlertTriangle, sourceModule: "gis.web_incident_map.quick_add", sourceRecordType: "quick_add" },
+  clue: { featureType: "clue", layerKey: "clues", styleKey: "clue", label: "Clue", icon: Fingerprint, sourceModule: "gis.web_incident_map.quick_add", sourceRecordType: "quick_add" },
+  task_area: { featureType: "task_area", layerKey: "tasks", styleKey: "task_area", label: "Task Area", icon: Hexagon, sourceModule: "gis.web_incident_map.quick_add", sourceRecordType: "quick_add", isArea: true },
+  lz: { featureType: "landing_zone", layerKey: "logistics_sites", styleKey: "landing_zone", label: "LZ", icon: MapPin, sourceModule: "gis.web_incident_map", sourceRecordType: "operational_point" },
+  access_pt: { featureType: "check_in_point", layerKey: "comm_sites", styleKey: "checkin", label: "Access Pt", icon: MapPin, sourceModule: "gis.web_incident_map", sourceRecordType: "operational_point" },
+  roadblock: { featureType: "roadblock", layerKey: "assignments", styleKey: "roadblock", label: "Roadblock", icon: MapPin, sourceModule: "gis.web_incident_map", sourceRecordType: "operational_point" },
+  medical: { featureType: "med_unit_location", layerKey: "logistics_sites", styleKey: "med_unit", label: "Medical", icon: MapPin, sourceModule: "gis.web_incident_map", sourceRecordType: "operational_point" },
+  comms_site: { featureType: "repeater_site", layerKey: "comm_sites", styleKey: "repeater", label: "Comms Site", icon: MapPin, sourceModule: "gis.web_incident_map", sourceRecordType: "operational_point" },
+};
+
+const QUICK_ADD_KINDS: PlacementKind[] = ["marker", "hazard", "clue", "task_area"];
+const OPERATIONAL_POINT_KINDS: PlacementKind[] = ["lz", "access_pt", "roadblock", "medical", "comms_site"];
+
+const TASK_AREA_HALF_WIDTH_M = 75;
+
+// Approximate meters-to-degrees square (not a true UTM projection like
+// desktop's quick_add_tool.py uses) — fine for a quick-add placeholder area.
+function squarePolygonWkt(lat: number, lon: number, halfWidthM: number) {
+  const metersPerDegLat = 111_320;
+  const metersPerDegLon = 111_320 * Math.cos((lat * Math.PI) / 180);
+  const dLat = halfWidthM / metersPerDegLat;
+  const dLon = halfWidthM / Math.max(metersPerDegLon, 1);
+  const corners: [number, number][] = [
+    [lat - dLat, lon - dLon],
+    [lat - dLat, lon + dLon],
+    [lat + dLat, lon + dLon],
+    [lat + dLat, lon - dLon],
+    [lat - dLat, lon - dLon],
+  ];
+  const wkt = `POLYGON((${corners.map(([cLat, cLon]) => `${cLon.toFixed(7)} ${cLat.toFixed(7)}`).join(", ")}))`;
+  const lats = corners.map((c) => c[0]);
+  const lons = corners.map((c) => c[1]);
+  return {
+    wkt,
+    bounds: { minLat: Math.min(...lats), minLon: Math.min(...lons), maxLat: Math.max(...lats), maxLon: Math.max(...lons) },
+  };
+}
+
+function buildPlacementFeatureBody(
+  kind: PlacementKind,
+  lat: number,
+  lon: number,
+  username: string | null
+): Record<string, unknown> {
+  const def = PLACEMENT_DEFS[kind];
+  const { wkt, bounds } = def.isArea
+    ? squarePolygonWkt(lat, lon, TASK_AREA_HALF_WIDTH_M)
+    : {
+        wkt: `POINT(${lon.toFixed(7)} ${lat.toFixed(7)})`,
+        bounds: { minLat: lat, minLon: lon, maxLat: lat, maxLon: lon },
+      };
+  return {
+    feature_type: def.featureType,
+    geometry_type: def.isArea ? "POLYGON" : "POINT",
+    label: def.label,
+    status: "active",
+    source_module: def.sourceModule,
+    source_record_type: def.sourceRecordType,
+    source_record_id: "",
+    geometry_wkt: wkt,
+    centroid_lat: lat,
+    centroid_lon: lon,
+    bbox_min_lat: bounds.minLat,
+    bbox_min_lon: bounds.minLon,
+    bbox_max_lat: bounds.maxLat,
+    bbox_max_lon: bounds.maxLon,
+    is_planning_only: false,
+    is_visible: true,
+    is_locked: false,
+    layer_key: def.layerKey,
+    style_key: def.styleKey,
+    created_by: username,
+    updated_by: username,
+  };
+}
+
+// Manually-drawn operational lines/areas — mirrors the "primary" entries of
+// OPERATIONAL_LINE_TYPES / OPERATIONAL_AREA_TYPES in desktop's
+// modules/gis/map_window/operational_geometry_types.py, using the same
+// default layer/style keys from feature_registry.py.
+type DrawKind = "containment" | "route" | "task_route" | "op_task_area" | "assignment";
+
+interface DrawDef {
+  featureType: string;
+  geometryType: "LINE" | "POLYGON";
+  layerKey: string;
+  styleKey: string;
+  label: string;
+  icon: typeof Route;
+  minVertices: number;
+}
+
+const DRAW_DEFS: Record<DrawKind, DrawDef> = {
+  containment: { featureType: "containment_line", geometryType: "LINE", layerKey: "planning_overlays", styleKey: "containment", label: "Containment", icon: Route, minVertices: 2 },
+  route: { featureType: "route", geometryType: "LINE", layerKey: "planning_overlays", styleKey: "route", label: "Route", icon: Route, minVertices: 2 },
+  task_route: { featureType: "task_route", geometryType: "LINE", layerKey: "tasks", styleKey: "task_route", label: "Task Route", icon: Route, minVertices: 2 },
+  op_task_area: { featureType: "task_area", geometryType: "POLYGON", layerKey: "tasks", styleKey: "task_area", label: "Task Area", icon: Hexagon, minVertices: 3 },
+  assignment: { featureType: "assignment_area", geometryType: "POLYGON", layerKey: "assignments", styleKey: "assignment_area", label: "Assignment", icon: Hexagon, minVertices: 3 },
+};
+
+const OPERATIONAL_LINE_KINDS: DrawKind[] = ["containment", "route", "task_route"];
+const OPERATIONAL_AREA_KINDS: DrawKind[] = ["op_task_area", "assignment"];
+
+function lineToWkt(vertices: L.LatLng[]): string {
+  return `LINESTRING(${vertices.map((v) => `${v.lng.toFixed(7)} ${v.lat.toFixed(7)}`).join(", ")})`;
+}
+
+function polygonToWkt(vertices: L.LatLng[]): string {
+  const ring = [...vertices];
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (first.lat !== last.lat || first.lng !== last.lng) ring.push(first);
+  return `POLYGON((${ring.map((v) => `${v.lng.toFixed(7)} ${v.lat.toFixed(7)}`).join(", ")}))`;
+}
+
+// Length-weighted midpoint (line) / area-weighted centroid via the shoelace
+// formula (polygon) — mirrors feature_builder.py's centroid_lonlat.
+function drawnCentroid(geometryType: "LINE" | "POLYGON", vertices: L.LatLng[]): { lat: number; lon: number } {
+  const fallback = {
+    lat: vertices.reduce((s, v) => s + v.lat, 0) / vertices.length,
+    lon: vertices.reduce((s, v) => s + v.lng, 0) / vertices.length,
+  };
+  if (geometryType === "POLYGON") {
+    const ring = [...vertices];
+    if (ring[0].lat !== ring[ring.length - 1].lat || ring[0].lng !== ring[ring.length - 1].lng) ring.push(ring[0]);
+    let area2 = 0, cx = 0, cy = 0;
+    for (let i = 0; i < ring.length - 1; i++) {
+      const x0 = ring[i].lng, y0 = ring[i].lat, x1 = ring[i + 1].lng, y1 = ring[i + 1].lat;
+      const cross = x0 * y1 - x1 * y0;
+      area2 += cross;
+      cx += (x0 + x1) * cross;
+      cy += (y0 + y1) * cross;
+    }
+    if (Math.abs(area2) < 1e-18) return fallback;
+    return { lon: cx / (3 * area2), lat: cy / (3 * area2) };
+  }
+  let total = 0, mx = 0, my = 0;
+  for (let i = 0; i < vertices.length - 1; i++) {
+    const x0 = vertices[i].lng, y0 = vertices[i].lat, x1 = vertices[i + 1].lng, y1 = vertices[i + 1].lat;
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    total += length;
+    mx += ((x0 + x1) / 2) * length;
+    my += ((y0 + y1) / 2) * length;
+  }
+  if (total < 1e-12) return fallback;
+  return { lon: mx / total, lat: my / total };
+}
+
+function buildDrawnFeatureBody(kind: DrawKind, vertices: L.LatLng[], username: string | null): Record<string, unknown> {
+  const def = DRAW_DEFS[kind];
+  const wkt = def.geometryType === "LINE" ? lineToWkt(vertices) : polygonToWkt(vertices);
+  const { lat, lon } = drawnCentroid(def.geometryType, vertices);
+  const lats = vertices.map((v) => v.lat);
+  const lons = vertices.map((v) => v.lng);
+  return {
+    feature_type: def.featureType,
+    geometry_type: def.geometryType,
+    label: def.label,
+    status: "active",
+    source_module: "gis.web_incident_map",
+    source_record_type: "operational_geometry",
+    source_record_id: "",
+    geometry_wkt: wkt,
+    centroid_lat: lat,
+    centroid_lon: lon,
+    bbox_min_lat: Math.min(...lats),
+    bbox_min_lon: Math.min(...lons),
+    bbox_max_lat: Math.max(...lats),
+    bbox_max_lon: Math.max(...lons),
+    is_planning_only: false,
+    is_visible: true,
+    is_locked: false,
+    layer_key: def.layerKey,
+    style_key: def.styleKey,
+    created_by: username,
+    updated_by: username,
+  };
+}
 
 const BASEMAPS: Record<Basemap, { label: string; url: string; attribution: string }> = {
   osm: {
@@ -77,9 +276,10 @@ function timestamp(): string {
 
 export default function IncidentMapPage() {
   const navigate = useNavigate();
-  const { incidentId } = useSession();
+  const { incidentId, user } = useSession();
   const { data: features = [], isLoading } = useSpatialFeatures(incidentId!);
   const archiveFeature = useArchiveSpatialFeature(incidentId!);
+  const createFeature = useCreateSpatialFeature(incidentId!);
 
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
   const [bottomTab, setBottomTab] = useState<BottomTab>("feature-table");
@@ -98,6 +298,9 @@ export default function IncidentMapPage() {
   const [cursor, setCursor] = useState<{ lat: number; lon: number } | null>(null);
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [log, setLog] = useState<string[]>([]);
+  const [placementKind, setPlacementKind] = useState<PlacementKind | null>(null);
+  const [drawKind, setDrawKind] = useState<DrawKind | null>(null);
+  const [drawVertexCount, setDrawVertexCount] = useState(0);
 
   const appendLog = (message: string) => setLog((prev) => [...prev, `[${timestamp()}] ${message}`]);
 
@@ -107,6 +310,104 @@ export default function IncidentMapPage() {
   const featureLayerGroupRef = useRef<L.LayerGroup | null>(null);
   const layersByFeatureIdRef = useRef<Map<number, L.Path>>(new Map());
   const extentHistoryRef = useRef<{ stack: L.LatLngBounds[]; index: number }>({ stack: [], index: -1 });
+
+  // The map-click listener below is attached once on mount, so it reads
+  // armed state and callbacks through this ref rather than closing over
+  // values that would go stale.
+  const placementLiveRef = useRef<{
+    kind: PlacementKind | null;
+    mutate: typeof createFeature.mutate;
+    appendLog: (message: string) => void;
+    username: string | null;
+  }>({ kind: null, mutate: createFeature.mutate, appendLog, username: user?.username ?? null });
+  useEffect(() => {
+    placementLiveRef.current = { kind: placementKind, mutate: createFeature.mutate, appendLog, username: user?.username ?? null };
+  });
+
+  // Vertices collected so far for an armed Operational Line/Area draw, plus
+  // the dashed preview layer showing them on the map. Both are refs (not
+  // state) because they're mutated on every click without needing to
+  // re-render the ribbon — only drawVertexCount (for the Finish/cancel hint)
+  // is state.
+  const drawVerticesRef = useRef<L.LatLng[]>([]);
+  const drawPreviewLayerRef = useRef<L.LayerGroup | null>(null);
+  const drawLiveRef = useRef<{
+    kind: DrawKind | null;
+    mutate: typeof createFeature.mutate;
+    appendLog: (message: string) => void;
+    username: string | null;
+  }>({ kind: null, mutate: createFeature.mutate, appendLog, username: user?.username ?? null });
+  useEffect(() => {
+    drawLiveRef.current = { kind: drawKind, mutate: createFeature.mutate, appendLog, username: user?.username ?? null };
+  });
+
+  const clearDraw = () => {
+    drawVerticesRef.current = [];
+    setDrawVertexCount(0);
+    setDrawKind(null);
+    drawPreviewLayerRef.current?.clearLayers();
+    mapRef.current?.doubleClickZoom.enable();
+  };
+
+  const armPlacement = (kind: PlacementKind | null) => {
+    if (kind) clearDraw();
+    setPlacementKind(kind);
+  };
+
+  const armDraw = (kind: DrawKind) => {
+    setPlacementKind(null);
+    drawVerticesRef.current = [];
+    setDrawVertexCount(0);
+    drawPreviewLayerRef.current?.clearLayers();
+    mapRef.current?.doubleClickZoom.disable();
+    setDrawKind(kind);
+  };
+
+  const redrawPreview = () => {
+    const group = drawPreviewLayerRef.current;
+    if (!group) return;
+    group.clearLayers();
+    const vertices = drawVerticesRef.current;
+    if (vertices.length === 0) return;
+    if (vertices.length > 1) {
+      L.polyline(vertices, { color: "#5b9bd5", weight: 2, dashArray: "6 4" }).addTo(group);
+    }
+    for (const v of vertices) {
+      L.circleMarker(v, { radius: 4, color: "#5b9bd5", weight: 2, fillColor: "#fff", fillOpacity: 1 }).addTo(group);
+    }
+  };
+
+  const finishDraw = () => {
+    const kind = drawLiveRef.current.kind;
+    const vertices = drawVerticesRef.current;
+    if (!kind) return;
+    const def = DRAW_DEFS[kind];
+    if (vertices.length < def.minVertices) {
+      appendLog(`${def.label} needs at least ${def.minVertices} points — click to add more, or Esc to cancel.`);
+      return;
+    }
+    const body = buildDrawnFeatureBody(kind, vertices, drawLiveRef.current.username);
+    drawLiveRef.current.mutate(body, {
+      onSuccess: () => drawLiveRef.current.appendLog(`Created ${def.label}.`),
+      onError: () => drawLiveRef.current.appendLog(`Could not create the ${def.label.toLowerCase()}.`),
+    });
+    clearDraw();
+  };
+
+  // Esc cancels an armed Quick Add / Operational Point / Line / Area,
+  // matching desktop's Escape shortcut.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setPlacementKind(null);
+      if (drawLiveRef.current.kind) {
+        appendLog(`Cancelled ${DRAW_DEFS[drawLiveRef.current.kind].label} draw.`);
+        clearDraw();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const selectedFeature = useMemo(
     () => features.find((f) => f.id === selectedFeatureId) ?? null,
@@ -122,9 +423,31 @@ export default function IncidentMapPage() {
     tiles.addTo(map);
     tileLayerRef.current = tiles;
     featureLayerGroupRef.current = L.layerGroup().addTo(map);
+    drawPreviewLayerRef.current = L.layerGroup().addTo(map);
 
     map.on("mousemove", (e: L.LeafletMouseEvent) => setCursor({ lat: e.latlng.lat, lon: e.latlng.lng }));
     map.on("zoomend", () => setZoom(map.getZoom()));
+    map.on("click", (e: L.LeafletMouseEvent) => {
+      if (drawLiveRef.current.kind) {
+        drawVerticesRef.current = [...drawVerticesRef.current, e.latlng];
+        setDrawVertexCount(drawVerticesRef.current.length);
+        redrawPreview();
+        return;
+      }
+      const live = placementLiveRef.current;
+      if (!live.kind) return;
+      const kind = live.kind;
+      const label = PLACEMENT_DEFS[kind].label;
+      const body = buildPlacementFeatureBody(kind, e.latlng.lat, e.latlng.lng, live.username);
+      live.mutate(body, {
+        onSuccess: () => live.appendLog(`Created ${label}.`),
+        onError: () => live.appendLog(`Could not create the ${label.toLowerCase()}; click again to retry.`),
+      });
+      setPlacementKind(null);
+    });
+    map.on("dblclick", () => {
+      if (drawLiveRef.current.kind) finishDraw();
+    });
 
     return () => {
       map.remove();
@@ -385,12 +708,25 @@ export default function IncidentMapPage() {
             </div>
             <div className="im-rgroup">
               <div className="im-rgroup-buttons wrap">
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><MapPin size={16} /><span>Marker</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><AlertTriangle size={16} /><span>Hazard</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Fingerprint size={16} /><span>Clue</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Hexagon size={16} /><span>Task Area</span></button>
+                {QUICK_ADD_KINDS.map((kind) => {
+                  const def = PLACEMENT_DEFS[kind];
+                  const Icon = def.icon;
+                  return (
+                    <button
+                      key={kind}
+                      className={"im-rbtn" + (placementKind === kind ? " active" : "")}
+                      type="button"
+                      title={`Click the map to place a ${def.label}`}
+                      onClick={() => {
+                        const next = placementKind === kind ? null : kind;
+                        armPlacement(next);
+                        if (next) appendLog(`Click the map to place a ${def.label}.`);
+                      }}
+                    ><Icon size={16} /><span>{def.label}</span></button>
+                  );
+                })}
               </div>
-              <span className="im-rgroup-label">Quick Add <span className="im-soon">Soon</span></span>
+              <span className="im-rgroup-label">Quick Add</span>
             </div>
             <div className="im-rgroup">
               <div className="im-rgroup-buttons">
@@ -425,28 +761,75 @@ export default function IncidentMapPage() {
           <div className="im-ribbon-page active">
             <div className="im-rgroup">
               <div className="im-rgroup-buttons wrap">
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><MapPin size={16} /><span>LZ</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><MapPin size={16} /><span>Access Pt</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><MapPin size={16} /><span>Roadblock</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><MapPin size={16} /><span>Medical</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><MapPin size={16} /><span>Comms Site</span></button>
+                {OPERATIONAL_POINT_KINDS.map((kind) => {
+                  const def = PLACEMENT_DEFS[kind];
+                  const Icon = def.icon;
+                  return (
+                    <button
+                      key={kind}
+                      className={"im-rbtn" + (placementKind === kind ? " active" : "")}
+                      type="button"
+                      title={`Click the map to place a ${def.label}`}
+                      onClick={() => {
+                        const next = placementKind === kind ? null : kind;
+                        armPlacement(next);
+                        if (next) appendLog(`Click the map to place a ${def.label}.`);
+                      }}
+                    ><Icon size={16} /><span>{def.label}</span></button>
+                  );
+                })}
               </div>
-              <span className="im-rgroup-label">Operational Points <span className="im-soon">Soon</span></span>
+              <span className="im-rgroup-label">Operational Points</span>
             </div>
             <div className="im-rgroup">
               <div className="im-rgroup-buttons wrap">
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Route size={16} /><span>Containment</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Route size={16} /><span>Route</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Route size={16} /><span>Task Route</span></button>
+                {OPERATIONAL_LINE_KINDS.map((kind) => {
+                  const def = DRAW_DEFS[kind];
+                  const Icon = def.icon;
+                  return (
+                    <button
+                      key={kind}
+                      className={"im-rbtn" + (drawKind === kind ? " active" : "")}
+                      type="button"
+                      title={`Click the map to add points, double-click to finish the ${def.label.toLowerCase()} (min ${def.minVertices} points)`}
+                      onClick={() => {
+                        if (drawKind === kind) {
+                          clearDraw();
+                          return;
+                        }
+                        armDraw(kind);
+                        appendLog(`Click the map to draw a ${def.label} — double-click to finish, Esc to cancel.`);
+                      }}
+                    ><Icon size={16} /><span>{def.label}</span></button>
+                  );
+                })}
               </div>
-              <span className="im-rgroup-label">Operational Lines <span className="im-soon">Soon</span></span>
+              <span className="im-rgroup-label">Operational Lines</span>
             </div>
             <div className="im-rgroup">
               <div className="im-rgroup-buttons wrap">
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Hexagon size={16} /><span>Task Area</span></button>
-                <button className="im-rbtn" type="button" disabled title="Coming soon"><Hexagon size={16} /><span>Assignment</span></button>
+                {OPERATIONAL_AREA_KINDS.map((kind) => {
+                  const def = DRAW_DEFS[kind];
+                  const Icon = def.icon;
+                  return (
+                    <button
+                      key={kind}
+                      className={"im-rbtn" + (drawKind === kind ? " active" : "")}
+                      type="button"
+                      title={`Click the map to add points, double-click to finish the ${def.label.toLowerCase()} (min ${def.minVertices} points)`}
+                      onClick={() => {
+                        if (drawKind === kind) {
+                          clearDraw();
+                          return;
+                        }
+                        armDraw(kind);
+                        appendLog(`Click the map to draw a ${def.label} — double-click to finish, Esc to cancel.`);
+                      }}
+                    ><Icon size={16} /><span>{def.label}</span></button>
+                  );
+                })}
               </div>
-              <span className="im-rgroup-label">Operational Areas <span className="im-soon">Soon</span></span>
+              <span className="im-rgroup-label">Operational Areas</span>
             </div>
             <div className="im-rgroup">
               <div className="im-rgroup-buttons wrap">
@@ -509,7 +892,24 @@ export default function IncidentMapPage() {
         </div>
       )}
 
-      <div className="im-canvas-area">
+      {drawKind && (
+        <div className="im-contextual-strip">
+          <span>
+            Drawing {DRAW_DEFS[drawKind].label} — {drawVertexCount} point{drawVertexCount === 1 ? "" : "s"}
+            {drawVertexCount < DRAW_DEFS[drawKind].minVertices ? ` (need ${DRAW_DEFS[drawKind].minVertices})` : ""}
+          </span>
+          <span className="spacer" />
+          <button
+            className="im-rbtn im-rbtn-inline"
+            type="button"
+            disabled={drawVertexCount < DRAW_DEFS[drawKind].minVertices}
+            onClick={finishDraw}
+          >Finish</button>
+          <button className="im-rbtn im-rbtn-inline" type="button" onClick={() => { appendLog(`Cancelled ${DRAW_DEFS[drawKind].label} draw.`); clearDraw(); }}>Cancel</button>
+        </div>
+      )}
+
+      <div className={"im-canvas-area" + (placementKind || drawKind ? " placing" : "")}>
         <div ref={mapContainerRef} />
       </div>
 

@@ -407,6 +407,7 @@ export interface WorkAssignmentResourceRequirement {
   priority: string;
   source_note: string;
   notes: string;
+  logistics_request_id: string | null;
   created_at: string;
   updated_at: string;
   assignments: WorkAssignmentResourceAssignment[];
