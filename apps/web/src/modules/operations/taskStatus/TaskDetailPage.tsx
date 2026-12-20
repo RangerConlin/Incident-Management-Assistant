@@ -181,7 +181,7 @@ export default function TaskDetailPage() {
             </div>
             <div className="field">
               <label>Task ID</label>
-              <input value={task.task_id} readOnly />
+              <input defaultValue={task.task_id} onBlur={(e) => save({ task_id: e.target.value })} />
             </div>
             <div className="field">
               <label>Primary Team</label>

@@ -696,6 +696,7 @@ class TeamDetailBridge(QObject):
             out.append(
                 {
                     "id": r.get("id"),
+                    "person_id": r.get("person_id"),
                     "identifier": identifier,
                     "callsign": r.get("callsign"),
                     "name": r.get("name"),
@@ -719,6 +720,7 @@ class TeamDetailBridge(QObject):
             out.append(
                 {
                     "id": r.get("id"),
+                    "person_id": r.get("person_id"),
                     "identifier": identifier,
                     "callsign": r.get("callsign"),
                     "name": r.get("name"),
@@ -921,10 +923,12 @@ class TeamDetailBridge(QObject):
                             ident = None
                         if ident:
                             base = {
-                                'id': int(pid), 'name': getattr(ident,'name',''),
+                                'id': int(pid), 'person_id': getattr(ident,'person_id', None) or None,
+                                'name': getattr(ident,'name',''),
                                 'role': getattr(ident,'primary_role', None), 'phone': getattr(ident,'phone', None),
                                 'callsign': getattr(ident,'callsign', None), 'identifier': getattr(ident,'callsign', None) or None,
-                                'rank': None, 'organization': getattr(ident,'home_unit', None), 'is_medic': None,
+                                'rank': getattr(ident,'rank', None), 'organization': getattr(ident,'organization', None),
+                                'is_medic': getattr(ident,'is_medic', None),
                             }
                     if base is None and ci_repo is not None:
                         finder = getattr(ci_repo, "find_personnel_by_id", None)
@@ -937,6 +941,7 @@ class TeamDetailBridge(QObject):
                         if rec:
                             base = {
                                 'id': int(pid),
+                                'person_id': rec.get('person_id') or None,
                                 'name': rec.get('name'),
                                 'role': rec.get('role'),
                                 'phone': rec.get('phone'),
@@ -947,7 +952,7 @@ class TeamDetailBridge(QObject):
                                 'is_medic': rec.get('is_medic'),
                             }
                     if base is None:
-                        base = {'id': int(pid), 'name': f'Personnel {pid}', 'role': None, 'phone': None, 'callsign': None, 'identifier': None, 'rank': None, 'organization': None, 'is_medic': None}
+                        base = {'id': int(pid), 'person_id': None, 'name': f'Personnel {pid}', 'role': None, 'phone': None, 'callsign': None, 'identifier': None, 'rank': None, 'organization': None, 'is_medic': None}
                     people.append(base)
                 self._personnel = people
             else:
@@ -963,12 +968,12 @@ class TeamDetailBridge(QObject):
                         org = ''
                     if not org:
                         try:
-                            ident = ci_repo.get_person_identity(int(rec.get('person_record') or 0))
+                            ident = ci_repo.get_person_identity(int(rec.get('id') or 0))
                         except Exception:
                             ident = None
-                        if ident and getattr(ident, 'home_unit', None):
+                        if ident and getattr(ident, 'organization', None):
                             tmp = dict(rec)
-                            tmp['organization'] = ident.home_unit
+                            tmp['organization'] = ident.organization
                             rec = tmp
                     enriched.append(rec)
                 self._personnel = enriched
@@ -2719,7 +2724,8 @@ class TeamDetailWindow(QMainWindow):
 
         for row, member in enumerate(members):
             member_id = member.get("id")
-            id_item = QTableWidgetItem(str(member_id) if member_id is not None else "")
+            display_id = member.get("person_id") or (str(member_id) if member_id is not None else "")
+            id_item = QTableWidgetItem(str(display_id))
             id_item.setData(Qt.UserRole, member_id)
             id_item.setTextAlignment(Qt.AlignCenter)
             if member_id is not None:

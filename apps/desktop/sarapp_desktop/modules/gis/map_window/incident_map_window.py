@@ -13,7 +13,10 @@ import logging
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QDialog,
+    QInputDialog,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QMessageBox,
     QVBoxLayout,
@@ -36,6 +39,7 @@ from modules.gis.map_window.tools.draw_tools import (
     polygon_to_wkt,
     rectangle_to_wkt,
 )
+from modules.gis.map_window.tools.feature_edit_dialog import FeatureEditDialog
 from modules.gis.map_window.tools.quick_add_tool import QuickAddController
 from modules.gis.map_window.tools.feature_builder import build_drawn_feature
 from modules.gis.map_window.tools.operational_geometry_tool import OperationalGeometryController
@@ -321,7 +325,14 @@ class IncidentMapWindow(QMainWindow):
 
     def _on_map_click_for_placement(self, lat: float, lon: float) -> None:
         if self.quick_add is not None and self.quick_add.armed_kind is not None:
-            self.quick_add.place_at(lat, lon)
+            kind = self.quick_add.armed_kind
+            default_label = self.quick_add.default_label(kind)
+            label, ok = QInputDialog.getText(
+                self, f"New {default_label}", "Label:", QLineEdit.EchoMode.Normal, default_label
+            )
+            if not ok:
+                return
+            self.quick_add.place_at(lat, lon, label=label.strip() or default_label)
             return
         if self.operational_points is not None and self.operational_points.armed_type is not None:
             try:
@@ -495,12 +506,12 @@ class IncidentMapWindow(QMainWindow):
         from PySide6.QtWidgets import QMenu
 
         menu = QMenu(self)
-        editable = feature.source_module == "gis.map_window" and not feature.is_locked
+        editable = feature.is_editable
         menu.addAction("Open Details", self.on_open_feature_details)
         convert_action = menu.addAction("Convert To…")
         convert_action.triggered.connect(lambda: QMessageBox.information(self, "Convert To", "Coming soon."))
         edit_action = menu.addAction("Edit Vertices")
-        edit_action.setEnabled(editable)
+        edit_action.setEnabled(editable and feature.geometry_type != GeometryType.POINT)
         edit_action.triggered.connect(self.on_edit_vertices)
         move_action = menu.addAction("Move")
         move_action.setEnabled(editable)
@@ -530,19 +541,29 @@ class IncidentMapWindow(QMainWindow):
         self.map_canvas.fit_bounds(f.bbox_min_lat, f.bbox_min_lon, f.bbox_max_lat, f.bbox_max_lon)
 
     def on_open_feature_details(self) -> None:
-        if self._selected_feature is None:
+        feature = self._selected_feature
+        if feature is None or self.repository is None:
             return
-        QMessageBox.information(
-            self,
-            "Feature Details",
-            f"{self._selected_feature.label}\nType: {self._selected_feature.feature_type.value}\n"
-            f"Layer: {self._selected_feature.layer_key}",
-        )
+        dialog = FeatureEditDialog(feature, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or feature.id is None:
+            return
+        updates = dialog.values()
+        updated = self.repository.update_feature(feature.id, updates)
+        if updated is None:
+            self.map_toast.show_message("Could not save changes; try again.", is_error=True)
+            return
+        self._refresh_feature_index()
+        self._selected_feature = updated
+        self.contextual_strip.set_selection(updated)
 
     def on_edit_vertices(self) -> None:
         QMessageBox.information(self, "Edit Vertices", "Vertex editing is coming soon.")
 
     def on_move_feature(self) -> None:
+        feature = self._selected_feature
+        if feature is not None and feature.geometry_type == GeometryType.POINT:
+            self.on_open_feature_details()
+            return
         QMessageBox.information(self, "Move", "Move is coming soon.")
 
     def on_delete_selected_feature(self) -> None:

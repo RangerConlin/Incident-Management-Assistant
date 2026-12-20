@@ -51,6 +51,7 @@ def fetch_team_personnel(team_id: int) -> List[Dict[str, Any]]:
         )
         out.append({
             "id": pid,
+            "person_id": getattr(ident, "person_id", None) or None,
             "name": getattr(ident, "name", ""),
             "role": getattr(ident, "primary_role", None) or "",
             "phone": getattr(ident, "phone", None) or "",

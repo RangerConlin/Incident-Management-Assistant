@@ -10,6 +10,7 @@ used here (ground search/incident mapping, not survey-grade geodesy).
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 
 _A = 6378137.0  # WGS84 semi-major axis (m)
@@ -196,10 +197,165 @@ def format_dms(value: float, is_latitude: bool) -> str:
     return f"{degrees}°{minutes}'{seconds:.2f}\"{hemisphere}"
 
 
+_DECIMAL_PAIR_RE = re.compile(
+    r"^\s*([+-]?\d+(?:\.\d+)?)\s*(?:deg|°)?\s*([NSns])?\s*[,;\s]\s*"
+    r"([+-]?\d+(?:\.\d+)?)\s*(?:deg|°)?\s*([EWew])?\s*$"
+)
+
+_DMS_COMPONENT_RE = re.compile(
+    r"(?P<deg>\d+(?:\.\d+)?)\s*(?:deg|°)?\s*"
+    r"(?:(?P<min>\d+(?:\.\d+)?)\s*(?:'|min)?\s*"
+    r"(?:(?P<sec>\d+(?:\.\d+)?)\s*(?:\"|sec)?\s*)?)?"
+    r"(?P<hemi>[NSEWnsew])?",
+    re.IGNORECASE,
+)
+
+
+def parse_latlon(text: str) -> tuple[float, float] | None:
+    """Parse free text as a decimal-degree or DMS lat/lon pair.
+
+    Accepts "34.1234, -117.5678", "34.1234 N 117.5678 W", and DMS forms like
+    "34°7'22.8\"N 117°27'21.6\"W". Returns None if the text does not look
+    like a coordinate pair.
+    """
+    candidate = (text or "").strip()
+    if not candidate:
+        return None
+
+    match = _DECIMAL_PAIR_RE.match(candidate)
+    if match:
+        lat_raw, lat_hemi, lon_raw, lon_hemi = match.groups()
+        lat = float(lat_raw)
+        lon = float(lon_raw)
+        if lat_hemi and lat_hemi.upper() == "S":
+            lat = -abs(lat)
+        if lon_hemi and lon_hemi.upper() == "W":
+            lon = -abs(lon)
+        if abs(lat) <= 90 and abs(lon) <= 180:
+            return lat, lon
+        return None
+
+    return _parse_dms_pair(candidate)
+
+
+def _parse_dms_pair(text: str) -> tuple[float, float] | None:
+    matches = [m for m in _DMS_COMPONENT_RE.finditer(text) if m.group("deg")]
+    if len(matches) != 2:
+        return None
+    values: list[tuple[float, str]] = []
+    has_minutes = True
+    has_hemi = False
+    for m in matches:
+        degrees = float(m.group("deg"))
+        minutes = float(m.group("min") or 0)
+        seconds = float(m.group("sec") or 0)
+        hemi = (m.group("hemi") or "").upper()
+        has_minutes = has_minutes and m.group("min") is not None
+        has_hemi = has_hemi or bool(hemi)
+        value = degrees + minutes / 60 + seconds / 3600
+        if hemi in ("S", "W"):
+            value = -value
+        values.append((value, hemi))
+    # Require an explicit hemisphere letter or a genuine D-M-S structure, so
+    # two bare numbers in ordinary free text (e.g. "Trail 5 / Site 12")
+    # are never mistaken for a coordinate pair.
+    if not (has_hemi or has_minutes):
+        return None
+    (first, first_hemi), (second, second_hemi) = values
+    if first_hemi in ("E", "W") and second_hemi in ("N", "S"):
+        lon, lat = first, second
+    else:
+        lat, lon = first, second
+    if abs(lat) <= 90 and abs(lon) <= 180:
+        return lat, lon
+    return None
+
+
+_MGRS_RE = re.compile(
+    r"^\s*(\d{1,2})\s*([C-HJ-NP-X])\s*([A-HJ-NP-Z]{2})\s*(\d+)\s*(\d+)?\s*$",
+    re.IGNORECASE,
+)
+
+
+def parse_mgrs(text: str) -> tuple[float, float] | None:
+    """Parse a USNG/MGRS grid string back to WGS84 lat/lon.
+
+    Accepts spaced ("11S MT 12345 67890") or glued ("11SMT1234567890")
+    forms, at any precision from 0 to 5 digits per easting/northing.
+    Returns None if the text does not look like a grid reference.
+    """
+    candidate = (text or "").strip()
+    if not candidate:
+        return None
+    match = _MGRS_RE.match(candidate)
+    if not match:
+        return None
+
+    zone_number = int(match.group(1))
+    if not (1 <= zone_number <= 60):
+        return None
+    zone_band = match.group(2).upper()
+    square = match.group(3).upper()
+    digits_a = match.group(4)
+    digits_b = match.group(5)
+    if digits_b is None:
+        if len(digits_a) % 2 != 0:
+            return None
+        half = len(digits_a) // 2
+        digits_a, digits_b = digits_a[:half], digits_a[half:]
+    if len(digits_a) != len(digits_b) or len(digits_a) > 5:
+        return None
+
+    precision = len(digits_a)
+    scale = 10 ** (5 - precision)
+    easting_in_square = int(digits_a) * scale if digits_a else 0
+    northing_in_square = int(digits_b) * scale if digits_b else 0
+
+    try:
+        band_index = _LAT_BANDS.index(zone_band)
+    except ValueError:
+        return None
+    try:
+        col_letter_index = _MGRS_COL_LETTERS.index(square[0])
+        row_letter_index = _MGRS_ROW_LETTERS.index(square[1])
+    except ValueError:
+        return None
+
+    col_set = (zone_number - 1) % 3
+    col_index = (col_letter_index - col_set * 8) % 24
+    if col_index > 7:
+        return None
+    easting = (col_index + 1) * 100000 + easting_in_square
+
+    row_set = (zone_number - 1) % 2
+    row_offset = 5 if row_set == 1 else 0
+    row_value = (row_letter_index - row_offset) % 20
+
+    northern = band_index >= 10
+    lat_min = band_index * 8 - 80
+    lon_center = (zone_number - 1) * 6 - 180 + 3
+    probe_lat = min(84.0, lat_min + 0.01) if northern else max(-80.0, lat_min + 0.01)
+    try:
+        approx_northing = latlon_to_utm(probe_lat, lon_center).northing
+    except ValueError:
+        return None
+    best_cycle = round((approx_northing - row_value * 100000) / 2_000_000)
+    candidate_northing = row_value * 100000 + best_cycle * 2_000_000 + northing_in_square
+    zone_letter = "N" if northern else "M"  # only the N/S side matters to utm_to_latlon
+
+    try:
+        lat, lon = utm_to_latlon(zone_number, zone_letter, easting, candidate_northing)
+    except Exception:
+        return None
+    return lat, lon
+
+
 __all__ = [
     "UTMCoordinate",
     "latlon_to_utm",
     "utm_to_latlon",
     "latlon_to_mgrs",
     "format_dms",
+    "parse_latlon",
+    "parse_mgrs",
 ]

@@ -579,6 +579,19 @@ MAP_SYMBOL_COLORS: Dict[str, str] = {
     "command_area":            "#6a3fd0",
 }
 
+# Marker icon color swatches (Incident Map window quick-add markers). Same
+# hues in light and dark, same rationale as MAP_SYMBOL_COLORS above.
+MARKER_COLORS: Dict[str, str] = {
+    "red":    "#d32f2f",
+    "orange": "#f57c00",
+    "yellow": "#f5b301",
+    "green":  "#2e9e3f",
+    "blue":   "#1e6bd6",
+    "purple": "#7a3fe0",
+    "black":  "#111111",
+    "white":  "#f5f5f5",
+}
+
 
 # Public Information release lifecycle; shared with the browser client.
 PIO_STATUS = {
@@ -650,6 +663,7 @@ __all__ = [
     "PIO_STATUS",
     "IAP_STATUS",
     "MAP_SYMBOL_COLORS",
+    "MARKER_COLORS",
     "NAMED_COLORS",
     "PALETTE",
     "SURFACE",

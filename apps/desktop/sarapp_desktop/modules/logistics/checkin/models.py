@@ -108,6 +108,7 @@ class PersonnelIdentity:
     callsign: Optional[str] = None
     certifications: Optional[str] = None
     rank: Optional[str] = None
+    organization: Optional[str] = None
     is_medic: Optional[bool] = None
 
     @classmethod
@@ -116,6 +117,7 @@ class PersonnelIdentity:
         phone = row.get("phone")
         certifications = row.get("certifications")
         rank = row.get("rank")
+        organization = row.get("organization") or row.get("home_unit") or row.get("agency")
         is_medic = row.get("is_medic")
 
         return cls(
@@ -127,6 +129,7 @@ class PersonnelIdentity:
             callsign=row.get("callsign"),
             certifications=certifications,
             rank=rank,
+            organization=organization,
             is_medic=is_medic,
         )
 

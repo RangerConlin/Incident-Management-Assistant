@@ -50,7 +50,7 @@ class ContextualStrip(QFrame):
             return
         self.setVisible(True)
         self._label.setText(f"Selected: {feature.label} ({feature.feature_type.value})")
-        editable = not feature.is_locked and feature.source_module == "gis.map_window"
+        editable = feature.is_editable
         self._edit_vertices_button.setEnabled(editable)
         self._delete_button.setEnabled(editable)
 

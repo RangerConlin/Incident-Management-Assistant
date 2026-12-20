@@ -1,6 +1,7 @@
 """FastAPI router - incident organization (ICS 203) current state."""
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any, List, Optional
 
@@ -82,10 +83,24 @@ def _require_person(person_record: int) -> dict[str, Any]:
     return doc
 
 
+_RANK_CODE_NAME_PATTERN = re.compile(r"^(?P<code>\S+)\s+-\s+.+$")
+
+
+def _shorten_rank(rank: str) -> str:
+    """Collapse a legacy "<code> - <name>" rank value down to the code.
+
+    Some personnel records still carry the old combined form from before
+    the rank catalog's short display was enforced everywhere; never render
+    the long form even if a record hasn't been migrated yet.
+    """
+    match = _RANK_CODE_NAME_PATTERN.match(rank)
+    return match.group("code") if match else rank
+
+
 def _format_name_with_rank(name: str | None, rank: str | None) -> str:
     """Return ``name`` prefixed with ``rank`` for display, e.g. "Capt Jane Smith"."""
     clean_name = (name or "").strip()
-    clean_rank = (rank or "").strip()
+    clean_rank = _shorten_rank((rank or "").strip())
     if not clean_rank:
         return clean_name
     if not clean_name:

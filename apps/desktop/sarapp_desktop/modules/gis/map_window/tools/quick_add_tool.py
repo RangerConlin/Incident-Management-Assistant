@@ -83,10 +83,10 @@ class QuickAddController:
             feature_type=feature_type,
             feature_subtype=None,
             geometry_type=geometry_type,
-            label=label or self._default_label(self._armed_kind),
+            label=label or self.default_label(self._armed_kind),
             description=None,
             status="active",
-            source_module="gis.map_window.quick_add",
+            source_module="gis.map_window",
             source_record_type="quick_add",
             source_record_id="",
             geometry_wkt=geometry_wkt,
@@ -144,7 +144,7 @@ class QuickAddController:
         return f"POLYGON(({body}))", bounds
 
     @staticmethod
-    def _default_label(kind: str) -> str:
+    def default_label(kind: str) -> str:
         return {
             "marker": "Marker",
             "hazard": "Hazard",

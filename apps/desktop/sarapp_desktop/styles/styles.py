@@ -304,6 +304,14 @@ def map_symbol_colors() -> Dict[str, QColor]:
     return _MAP_SYMBOL_COLORS_LIGHT if THEME_NAME == "light" else _MAP_SYMBOL_COLORS_DARK
 
 
+_MARKER_COLORS_LIGHT: Dict[str, QColor] = _build_flat_colors(_LIGHT_PROFILE, "MARKER_COLORS")
+_MARKER_COLORS_DARK: Dict[str, QColor] = _build_flat_colors(_DARK_PROFILE, "MARKER_COLORS")
+
+
+def marker_colors() -> Dict[str, QColor]:
+    return _MARKER_COLORS_LIGHT if THEME_NAME == "light" else _MARKER_COLORS_DARK
+
+
 def ribbon_colors() -> Dict[str, QColor]:
     return _RIBBON_COLORS_LIGHT if THEME_NAME == "light" else _RIBBON_COLORS_DARK
 
@@ -673,6 +681,7 @@ __all__ = [
     "chat_bubble_colors",
     "ribbon_colors",
     "map_symbol_colors",
+    "marker_colors",
     "task_status_colors",
     "objective_status_colors",
     "segment_planning_status_colors",

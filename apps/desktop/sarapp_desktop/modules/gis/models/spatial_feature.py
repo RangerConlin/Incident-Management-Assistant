@@ -40,3 +40,8 @@ class SpatialFeature:
     updated_at: datetime | None
     created_by: str | None
     updated_by: str | None
+
+    @property
+    def is_editable(self) -> bool:
+        """Whether the map UI allows moving, editing or deleting this feature."""
+        return self.source_module == "gis.map_window" and not self.is_locked

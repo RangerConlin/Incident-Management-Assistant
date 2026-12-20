@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -111,10 +112,24 @@ def _find_incident_person(incident_id: str, person_record) -> Optional[dict]:
         return None
 
 
+_RANK_CODE_NAME_PATTERN = re.compile(r"^(?P<code>\S+)\s+-\s+.+$")
+
+
+def _shorten_rank(rank: str) -> str:
+    """Collapse a legacy "<code> - <name>" rank value down to the code.
+
+    Some personnel records still carry the old combined form from before
+    the rank catalog's short display was enforced everywhere; never render
+    the long form even if a record hasn't been migrated yet.
+    """
+    match = _RANK_CODE_NAME_PATTERN.match(rank)
+    return match.group("code") if match else rank
+
+
 def _format_name_with_rank(name: str | None, rank: str | None) -> str:
     """Return ``name`` prefixed with ``rank`` for display, e.g. "Capt Jane Smith"."""
     clean_name = (name or "").strip()
-    clean_rank = (rank or "").strip()
+    clean_rank = _shorten_rank((rank or "").strip())
     if not clean_rank:
         return clean_name
     if not clean_name:

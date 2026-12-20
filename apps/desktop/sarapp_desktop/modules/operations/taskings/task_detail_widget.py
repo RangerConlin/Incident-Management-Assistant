@@ -43,8 +43,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
 )
 
-from modules.gis.services.spatial_repository import SpatialRepository
-from utils.geocoding import geocode_address
+from ui.widgets.location_box import LocationBox, ResolvedLocation
 from utils.perf import PerfTimer
 from utils.table_view_styles import apply_statusboard_table_behavior
 from utils.timefmt import format_display_datetime
@@ -642,61 +641,8 @@ class TaskDetailWindow(QWidget):
         except Exception:
             pass
         self._title_edit = QLineEdit(self); self._title_edit.setPlaceholderText("Title")
-        self._location_mode = QComboBox(self)
-        self._location_mode.addItem("Free Text", "free_text")
-        self._location_mode.addItem("Geocoded Address / POI", "geocoded")
-        self._location_mode.addItem("GIS Object", "gis_object")
-        self._location_mode.currentIndexChanged.connect(self._on_location_mode_changed)
-
-        self._location_free_text_edit = QLineEdit(self)
-        self._location_free_text_edit.setPlaceholderText("Enter location text")
-        self._location_free_text_edit.editingFinished.connect(self._on_free_text_location_changed)
-
-        self._location_geocode_query_edit = QLineEdit(self)
-        self._location_geocode_query_edit.setPlaceholderText("Enter address or POI")
-        self._location_geocode_query_edit.editingFinished.connect(self._on_geocoded_location_edited)
-        self._location_geocode_btn = QPushButton("Geocode", self)
-        self._location_geocode_btn.clicked.connect(self._geocode_location_query)
-        self._location_geocode_result_lbl = QLabel("")
-        self._location_geocode_result_lbl.setWordWrap(True)
-        self._location_geocoded_address = ""
-        self._location_latitude: float | None = None
-        self._location_longitude: float | None = None
-
-        self._location_stack = QStackedWidget(self)
-        free_page = QWidget(self)
-        free_layout = QVBoxLayout(free_page)
-        free_layout.setContentsMargins(0, 0, 0, 0)
-        free_layout.addWidget(self._location_free_text_edit)
-
-        geo_page = QWidget(self)
-        geo_layout = QVBoxLayout(geo_page)
-        geo_layout.setContentsMargins(0, 0, 0, 0)
-        geo_row = QHBoxLayout()
-        geo_row.setContentsMargins(0, 0, 0, 0)
-        geo_row.addWidget(self._location_geocode_query_edit, 1)
-        geo_row.addWidget(self._location_geocode_btn)
-        geo_layout.addLayout(geo_row)
-        geo_layout.addWidget(self._location_geocode_result_lbl)
-
-        self._location_feature_id: int | None = None
-        self._location_feature_label = QLineEdit(self)
-        self._location_feature_label.setPlaceholderText("No GIS object linked")
-        self._location_feature_label.setReadOnly(True)
-        self._location_feature_pick_btn = QPushButton("Link GIS Object", self)
-        self._location_feature_clear_btn = QPushButton("Clear", self)
-        self._location_feature_pick_btn.clicked.connect(self._select_location_feature)
-        self._location_feature_clear_btn.clicked.connect(self._clear_location_feature)
-        self._location_feature_row = QWidget(self)
-        self._location_feature_row_layout = QHBoxLayout(self._location_feature_row)
-        self._location_feature_row_layout.setContentsMargins(0, 0, 0, 0)
-        self._location_feature_row_layout.setSpacing(6)
-        self._location_feature_row_layout.addWidget(self._location_feature_label, 1)
-        self._location_feature_row_layout.addWidget(self._location_feature_pick_btn)
-        self._location_feature_row_layout.addWidget(self._location_feature_clear_btn)
-        self._location_stack.addWidget(free_page)
-        self._location_stack.addWidget(geo_page)
-        self._location_stack.addWidget(self._location_feature_row)
+        self._location_box = LocationBox(parent=self)
+        self._location_box.locationResolved.connect(self._on_location_resolved)
         # Removed redundant Category/Type read-only display between Location and Assignment
         self._category_type_display = None  # kept for compatibility with update helpers
         self._assignment_edit = QLineEdit(self); self._assignment_edit.setPlaceholderText("Assignment")
@@ -705,16 +651,9 @@ class TaskDetailWindow(QWidget):
                 edit.editingFinished.connect(partial(self._on_header_line_edit, field, edit))
             except Exception:
                 pass
-        try:
-            self._location_edit.facilitySelected.connect(self._on_location_changed)
-            self._location_edit.textChanged.connect(lambda *_: None)
-            self._location_edit.line_edit.editingFinished.connect(self._on_location_changed)
-        except Exception:
-            pass
         for lab, w in [
             ("Title", self._title_edit),
-            ("Location Type", self._location_mode),
-            ("Location", self._location_stack),
+            ("Location", self._location_box),
             ("Assignment", self._assignment_edit),
         ]:
             row = QVBoxLayout()
@@ -2221,17 +2160,12 @@ class TaskDetailWindow(QWidget):
                 widget.setStyleSheet(surface_style)
             except Exception:
                 pass
-        for widget_name in (
-            "_location_free_text_edit",
-            "_location_geocode_query_edit",
-            "_location_feature_label",
-        ):
-            try:
-                widget = getattr(self, widget_name, None)
-                if widget is not None:
-                    widget.setStyleSheet(surface_style)
-            except Exception:
-                pass
+        try:
+            location_box = getattr(self, "_location_box", None)
+            if location_box is not None:
+                location_box.line_edit.setStyleSheet(surface_style)
+        except Exception:
+            pass
 
     def _normalize_header_value(self, field: str, value: Any) -> str:
         text = '' if value is None else str(value).strip()
@@ -2407,192 +2341,22 @@ class TaskDetailWindow(QWidget):
             return
         self._persist_header_fields({field: widget.text()})
 
-    def _location_mode_value(self) -> str:
-        try:
-            return str(self._location_mode.currentData() or "free_text")
-        except Exception:
-            return "free_text"
-
-    def _set_location_mode(self, kind: str) -> None:
-        target = str(kind or "free_text")
-        try:
-            for idx in range(self._location_mode.count()):
-                if str(self._location_mode.itemData(idx) or "") == target:
-                    self._location_mode.setCurrentIndex(idx)
-                    break
-        except Exception:
-            pass
-        self._update_location_stack()
-
-    def _update_location_stack(self) -> None:
-        mode = self._location_mode_value()
-        index = {"free_text": 0, "geocoded": 1, "gis_object": 2}.get(mode, 0)
-        try:
-            self._location_stack.setCurrentIndex(index)
-        except Exception:
-            pass
-
-    def _on_location_mode_changed(self, *_args) -> None:
-        self._update_location_stack()
-        if getattr(self, "_loading_header", False):
-            return
-        self._persist_current_location_state()
-
-    def _on_free_text_location_changed(self) -> None:
-        if getattr(self, "_loading_header", False):
-            return
-        self._persist_current_location_state()
-
-    def _on_geocoded_location_edited(self) -> None:
-        if getattr(self, "_loading_header", False):
-            return
-        self._persist_current_location_state()
-
-    def _set_geocoded_location_state(
-        self,
-        *,
-        query_text: str = "",
-        resolved_address: str = "",
-        latitude: float | None = None,
-        longitude: float | None = None,
-    ) -> None:
-        self._location_geocoded_address = str(resolved_address or "")
-        self._location_latitude = latitude
-        self._location_longitude = longitude
-        try:
-            self._location_geocode_query_edit.setText(str(query_text or ""))
-        except Exception:
-            pass
-        if self._location_geocoded_address:
-            coords = ""
-            if latitude is not None and longitude is not None:
-                coords = f" ({latitude:.6f}, {longitude:.6f})"
-            text = f"{self._location_geocoded_address}{coords}"
-        else:
-            text = ""
-        try:
-            self._location_geocode_result_lbl.setText(text)
-        except Exception:
-            pass
-
-    def _build_location_payload(self) -> Dict[str, Any]:
-        mode = self._location_mode_value()
-        payload: Dict[str, Any] = {
-            "location_kind": mode,
-            "location_facility_id": None,
-            "location_geocoded_address": None,
-            "location_latitude": None,
-            "location_longitude": None,
-            "location_feature_id": None,
+    def _location_payload(self) -> Dict[str, Any]:
+        resolved = self._location_box.resolved
+        return {
+            "location": resolved.text,
+            "location_kind": resolved.kind,
+            "location_facility_id": resolved.facility_id or None,
+            "location_geocoded_address": resolved.geocoded_address or None,
+            "location_latitude": resolved.latitude,
+            "location_longitude": resolved.longitude,
+            "location_feature_id": resolved.feature_id,
         }
-        if mode == "free_text":
-            payload["location"] = self._location_free_text_edit.text().strip()
-        elif mode == "geocoded":
-            query = self._location_geocode_query_edit.text().strip()
-            payload["location"] = self._location_geocoded_address or query
-            payload["location_geocoded_address"] = self._location_geocoded_address or query or None
-            payload["location_latitude"] = self._location_latitude
-            payload["location_longitude"] = self._location_longitude
-        else:
-            payload["location"] = self._location_feature_label.text().strip()
-            payload["location_feature_id"] = self._location_feature_id
-        return payload
 
-    def _persist_current_location_state(self) -> None:
-        self._persist_header_fields(self._build_location_payload())
-
-    def _geocode_location_query(self) -> None:
-        query = self._location_geocode_query_edit.text().strip()
-        if not query:
-            QMessageBox.information(self, "Geocode", "Enter an address or POI first.")
-            return
-        result = geocode_address(query)
-        if result is None:
-            QMessageBox.warning(self, "Geocode", "No geocoding match was returned for that address or POI.")
-            return
-        self._set_geocoded_location_state(
-            query_text=query,
-            resolved_address=result.address,
-            latitude=result.latitude,
-            longitude=result.longitude,
-        )
-        if not getattr(self, "_loading_header", False):
-            self._persist_current_location_state()
-
-    def _set_location_feature(self, feature_id: int | None, label: str = "") -> None:
-        self._location_feature_id = int(feature_id) if feature_id not in (None, "") else None
-        try:
-            self._location_feature_label.setText(str(label or ""))
-        except Exception:
-            pass
-
-    def _load_location_feature_label(self, feature_id: int | None) -> str:
-        if feature_id in (None, ""):
-            return ""
-        try:
-            feature = SpatialRepository().get_feature(int(feature_id))
-        except Exception:
-            feature = None
-        if feature is None:
-            return f"Feature {feature_id}"
-        label = str(feature.label or "").strip() or f"Feature {feature_id}"
-        meta = " / ".join(
-            p for p in (str(feature.feature_type), str(feature.geometry_type)) if p
-        )
-        return f"{label} ({meta})" if meta else label
-
-    def _clear_location_feature(self) -> None:
+    def _on_location_resolved(self, _resolved: ResolvedLocation) -> None:
         if getattr(self, "_loading_header", False):
             return
-        self._set_location_feature(None, "")
-        self._set_location_mode("gis_object")
-        self._persist_current_location_state()
-
-    def _select_location_feature(self) -> None:
-        try:
-            features = SpatialRepository().list_features(include_archived=False)
-        except Exception as exc:
-            QMessageBox.warning(self, "GIS Object", f"Could not load GIS objects:\n{exc}")
-            return
-        if not features:
-            QMessageBox.information(self, "GIS Object", "No GIS objects are available for this incident.")
-            return
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Select GIS Object")
-        dialog.resize(640, 420)
-        layout = QVBoxLayout(dialog)
-        picker = QListWidget(dialog)
-        for feature in features:
-            feature_id = feature.id
-            if feature_id is None:
-                continue
-            label = str(feature.label or "").strip() or f"Feature {feature_id}"
-            subtitle = " | ".join(
-                part for part in (f"ID {feature_id}", str(feature.feature_type), str(feature.geometry_type)) if part
-            )
-            item = QListWidgetItem(f"{label}\n{subtitle}")
-            item.setData(Qt.UserRole, int(feature_id))
-            item.setData(Qt.UserRole + 1, label)
-            picker.addItem(item)
-            if self._location_feature_id == int(feature_id):
-                picker.setCurrentItem(item)
-        layout.addWidget(picker, 1)
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=dialog)
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        if dialog.exec() != QDialog.Accepted:
-            return
-        item = picker.currentItem()
-        if item is None:
-            return
-        feature_id = item.data(Qt.UserRole)
-        label = str(item.data(Qt.UserRole + 1) or "")
-        if feature_id in (None, ""):
-            return
-        self._set_location_mode("gis_object")
-        self._set_location_feature(int(feature_id), label)
-        self._persist_current_location_state()
+        self._persist_header_fields(self._location_payload())
 
     def _task_types_for_category(self, category: str | None) -> List[str]:
         try:
@@ -2808,8 +2572,8 @@ class TaskDetailWindow(QWidget):
 
             ident = ci_repo.get_person_identity(raw)
             if ident:
-                if getattr(ident, "home_unit", None):
-                    return str(ident.home_unit)
+                if getattr(ident, "organization", None):
+                    return str(ident.organization)
                 if getattr(ident, "primary_role", None):
                     return str(ident.primary_role)
         except Exception:
@@ -3032,27 +2796,24 @@ class TaskDetailWindow(QWidget):
                         self._title_edit.setText(str(title))
                     location_kind = str(t.get('location_kind') or '').strip() or (
                         "gis_object" if t.get('location_feature_id') not in (None, "")
+                        else "facility" if t.get('location_facility_id')
                         else "geocoded" if (
                             t.get('location_geocoded_address')
                             or t.get('location_latitude') not in (None, "")
                             or t.get('location_longitude') not in (None, "")
-                            or t.get('location_facility_id')
                         )
                         else "free_text"
                     )
-                    self._set_location_mode(location_kind)
-                    if hasattr(self, '_location_free_text_edit'):
-                        self._location_free_text_edit.setText(str(t.get('location') or ''))
-                    self._set_geocoded_location_state(
-                        query_text=str(t.get('location') or ''),
-                        resolved_address=str(t.get('location_geocoded_address') or ''),
-                        latitude=t.get('location_latitude'),
-                        longitude=t.get('location_longitude'),
-                    )
-                    self._set_location_feature(
-                        t.get('location_feature_id'),
-                        self._load_location_feature_label(t.get('location_feature_id')),
-                    )
+                    if hasattr(self, '_location_box'):
+                        self._location_box.set_resolved(ResolvedLocation(
+                            kind=location_kind,
+                            text=str(t.get('location') or ''),
+                            facility_id=str(t.get('location_facility_id') or ''),
+                            geocoded_address=str(t.get('location_geocoded_address') or ''),
+                            latitude=t.get('location_latitude'),
+                            longitude=t.get('location_longitude'),
+                            feature_id=t.get('location_feature_id'),
+                        ))
                     if hasattr(self, '_assignment_edit'):
                         self._assignment_edit.setText(str(t.get('assignment') or ''))
                 except Exception:
@@ -3710,7 +3471,7 @@ class TaskDetailWindow(QWidget):
                 'priority': self._prio.currentText().strip() if hasattr(self, '_prio') else '',
                 'status': self._stat.currentText().strip() if hasattr(self, '_stat') else '',
             }
-            payload.update(self._build_location_payload())
+            payload.update(self._location_payload())
             update_task_header(int(self._task_id), payload)
             try:
                 self._load_header()

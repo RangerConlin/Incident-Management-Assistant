@@ -12,9 +12,25 @@ site re-implementing it (or forgetting rank entirely).
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 __all__ = ["format_name_with_rank"]
+
+_RANK_CODE_NAME_PATTERN = re.compile(r"^(?P<code>\S+)\s+-\s+.+$")
+
+
+def _shorten_rank(rank: str) -> str:
+    """Collapse a legacy "<code> - <name>" rank value down to the code.
+
+    Before the rank catalog's short display was consistently populated,
+    the personnel editor could store the combined "<code> - <name>" text
+    (see `ui/personnel/ui_personnel.py`'s `_rank_display_text`). Any record
+    that hasn't been through `migrate_rank_short_display` yet should still
+    only ever show the short code here.
+    """
+    match = _RANK_CODE_NAME_PATTERN.match(rank)
+    return match.group("code") if match else rank
 
 
 def format_name_with_rank(name: str | None, rank: str | None) -> str:
@@ -34,7 +50,7 @@ def format_name_with_rank(name: str | None, rank: str | None) -> str:
     """
 
     clean_name = (name or "").strip()
-    clean_rank = (rank or "").strip()
+    clean_rank = _shorten_rank((rank or "").strip())
     if not clean_rank:
         return clean_name
     if not clean_name:

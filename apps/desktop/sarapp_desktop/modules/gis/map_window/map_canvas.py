@@ -21,6 +21,7 @@ from PySide6.QtWebEngineCore import QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
+from modules.gis.map_window.marker_icons import decode_marker_icon
 from modules.gis.map_window.symbology import resolve_symbol_style
 from modules.gis.map_window.tools.tool_controller import ToolController
 from modules.gis.models.geometry_types import GeometryType
@@ -339,7 +340,48 @@ def _map_html(center_lat: float, center_lon: float, zoom: int, basemap_key: str)
     return 'url(#' + id + ')';
   }}
 
-  function upsertFeature(featureId, label, featureType, geometryType, coordsJson, styleColor, styleJson) {{
+  function markerShapeSvg(shape, color) {{
+    switch (shape) {{
+      case 'dot':
+        return {{ size: [22, 22], anchor: [11, 11],
+          html: '<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="' + color + '" stroke="#ffffff" stroke-width="2"/></svg>' }};
+      case 'square':
+        return {{ size: [22, 22], anchor: [11, 11],
+          html: '<svg width="22" height="22" viewBox="0 0 22 22"><rect x="2" y="2" width="18" height="18" fill="' + color + '" stroke="#ffffff" stroke-width="2"/></svg>' }};
+      case 'triangle':
+        return {{ size: [24, 22], anchor: [12, 20],
+          html: '<svg width="24" height="22" viewBox="0 0 24 22"><path d="M12 1 L23 20 L1 20 Z" fill="' + color + '" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/></svg>' }};
+      case 'diamond':
+        return {{ size: [24, 24], anchor: [12, 12],
+          html: '<svg width="24" height="24" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" fill="' + color + '" stroke="#ffffff" stroke-width="2" transform="rotate(45 12 12)"/></svg>' }};
+      case 'star':
+        return {{ size: [26, 26], anchor: [13, 13],
+          html: '<svg width="26" height="26" viewBox="0 0 26 26"><path d="M13 1 L16 9.5 L25 9.5 L18 15 L20.5 24 L13 18.5 L5.5 24 L8 15 L1 9.5 L10 9.5 Z" fill="' + color + '" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg>' }};
+      case 'cross':
+        return {{ size: [24, 24], anchor: [12, 12],
+          html: '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="' + color + '" stroke="#ffffff" stroke-width="2"/><path d="M12 6 L12 18 M6 12 L18 12" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/></svg>' }};
+      case 'flag':
+        return {{ size: [24, 32], anchor: [2, 30],
+          html: '<svg width="24" height="32" viewBox="0 0 24 32"><line x1="2" y1="2" x2="2" y2="30" stroke="#444444" stroke-width="2"/><path d="M3 3 L22 8 L3 14 Z" fill="' + color + '" stroke="#ffffff" stroke-width="1"/></svg>' }};
+      case 'pin':
+      default:
+        return {{ size: [30, 42], anchor: [15, 41],
+          html: '<svg width="30" height="42" viewBox="0 0 30 42"><path d="M15 0C6.7 0 0 6.7 0 15c0 11 15 27 15 27s15-16 15-27C30 6.7 23.3 0 15 0z" fill="' + color + '" stroke="#ffffff" stroke-width="1.5"/><circle cx="15" cy="15" r="5.5" fill="#ffffff"/></svg>' }};
+    }}
+  }}
+
+  function markerDivIcon(shape, color) {{
+    var def = markerShapeSvg(shape, color);
+    return L.divIcon({{
+      className: 'imw-marker-icon',
+      html: def.html,
+      iconSize: def.size,
+      iconAnchor: def.anchor,
+      popupAnchor: [0, -def.anchor[1]]
+    }});
+  }}
+
+  function upsertFeature(featureId, label, featureType, geometryType, coordsJson, styleColor, styleJson, markerIconJson) {{
     var coords = JSON.parse(coordsJson);
     var sym = styleJson ? JSON.parse(styleJson) : null;
     if (featureLayers[featureId]) {{
@@ -352,7 +394,12 @@ def _map_html(center_lat: float, center_lon: float, zoom: int, basemap_key: str)
     var layer = null;
     var color = (sym && sym.color) || styleColor || {json.dumps(map_accent)};
     if (geometryType === 'POINT') {{
-      layer = L.marker(coords[0]);
+      var markerIcon = markerIconJson ? JSON.parse(markerIconJson) : null;
+      if (markerIcon && markerIcon.icon) {{
+        layer = L.marker(coords[0], {{ icon: markerDivIcon(markerIcon.icon, markerIcon.color || color) }});
+      }} else {{
+        layer = L.marker(coords[0]);
+      }}
     }} else if (geometryType === 'LINE') {{
       layer = L.polyline(coords, {{
         color: color,
@@ -736,11 +783,14 @@ class MapCanvas(QWidget):
         resolved_color = color or get_palette()["btn_focus"].name()
         symbol = resolve_symbol_style(feature.style_key)
         symbol_json = json.dumps(symbol) if symbol else None
+        marker_icon = decode_marker_icon(feature.feature_subtype)
+        marker_icon_json = json.dumps(marker_icon) if marker_icon else None
         self._run_js(
             "upsertFeature("
             f"{json.dumps(feature.id)}, {json.dumps(feature.label)}, {json.dumps(feature.feature_type.value)}, "
             f"{json.dumps(geometry_type)}, "
-            f"{json.dumps(json.dumps(coords))}, {json.dumps(resolved_color)}, {json.dumps(symbol_json)});"
+            f"{json.dumps(json.dumps(coords))}, {json.dumps(resolved_color)}, {json.dumps(symbol_json)}, "
+            f"{json.dumps(marker_icon_json)});"
         )
 
     def remove_feature(self, feature_id: int | str) -> None:

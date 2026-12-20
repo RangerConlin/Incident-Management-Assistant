@@ -39,6 +39,7 @@ def _identity_from_doc(doc: dict) -> PersonnelIdentity:
         callsign=doc.get("callsign"),
         certifications=doc.get("certifications"),
         rank=doc.get("rank"),
+        organization=doc.get("organization") or doc.get("home_unit") or doc.get("agency"),
         is_medic=doc.get("is_medic"),
     )
 

@@ -36,6 +36,7 @@ def test_fetch_team_personnel_allows_identity_without_home_unit(monkeypatch):
     assert rows == [
         {
             "id": 101,
+            "person_id": None,
             "name": "Ada Lead",
             "role": "Searcher",
             "phone": "555-0100",

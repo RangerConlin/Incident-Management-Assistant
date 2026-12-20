@@ -1,4 +1,4 @@
-import { api } from "./client";
+import { api, ApiError } from "./client";
 import type { Dataset, RecordData } from "../modules/workspaces/config";
 const datasetUrl=(d:Dataset,id:string)=>d.master?d.endpoint:`/api/incidents/${encodeURIComponent(id)}/${d.endpoint}`;
 const recordUrl=(d:Dataset,id:string,rid:string)=>`${datasetUrl(d,id).split("?")[0]}/${encodeURIComponent(rid)}`;
@@ -820,6 +820,19 @@ export const getFacility = (id: string, facilityId: string) => api.get<Facility>
 export const createFacility = (id: string, body: Record<string, unknown>) => api.post<Facility>(facilityBase(id), body);
 export const updateFacility = (id: string, facilityId: string, body: Record<string, unknown>) => api.put<Facility>(`${facilityBase(id)}/${encodeURIComponent(facilityId)}`, body);
 export const deleteFacility = (id: string, facilityId: string) => api.delete<{ ok: boolean }>(`${facilityBase(id)}/${encodeURIComponent(facilityId)}`);
+
+// Geocoding: shared /api/geocoding router (same endpoint the desktop client
+// calls) — not incident-scoped. Returns null on no match instead of
+// throwing, mirroring the desktop's geocode_address.
+export interface GeocodeResult { address: string; latitude: number; longitude: number }
+export const geocodeAddress = async (address: string): Promise<GeocodeResult | null> => {
+  try {
+    return await api.post<GeocodeResult>("/api/geocoding/geocode", { address });
+  } catch (err) {
+    if (err instanceof ApiError) return null;
+    throw err;
+  }
+};
 
 // Communications: master radio channel library, shared across incidents.
 export const listMasterChannels = (search = "") =>
