@@ -2,6 +2,8 @@
 
 Snapshot date: 2026-07-07
 
+Tracked on the project board: [#297 Continue IncidentCache/CatalogCache cutover for remaining modules](https://github.com/RangerConlin/Incident-Management-Assistant/issues/297).
+
 This file tracks the migration from direct API reads on window open to cache-first UI reads. Treat it as a working checklist, not timeless policy. Re-run code searches before relying on any row for new work.
 
 ## Scope

@@ -1,5 +1,7 @@
 # Legacy Code Inventory
 
+Tracked on the project board: [#303 Clear legacycode.md candidates: seed-script cleanup, finance GridFS, README rewrite](https://github.com/RangerConlin/Incident-Management-Assistant/issues/303).
+
 This file is the authoritative inventory for **unverified** legacy-compatibility
 candidates — code suspected of being dead, superseded, or no-longer-needed, but
 not yet confirmed either way. It is a to-do list for investigation, not a

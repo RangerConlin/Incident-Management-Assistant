@@ -2,6 +2,8 @@
 
 Snapshot date: 2026-07-03 (updated 2026-07-03)
 
+Tracked on the project board: [#287 Finish Mongo cutover: migrate remaining raw-write routers to BaseRepository](https://github.com/RangerConlin/Incident-Management-Assistant/issues/287) and [#291 Remove cross-cutting legacy SQLite fallback in data_providers.py dashboard snapshots](https://github.com/RangerConlin/Incident-Management-Assistant/issues/291).
+
 This file tracks the current migration snapshot. Treat it as reference material, not timeless policy. Re-run the checks before relying on it for new work.
 
 ## Two Separate Migration Axes

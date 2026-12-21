@@ -1,5 +1,7 @@
 # Active Compatibility Shims
 
+Tracked on the project board: [#308 Migrate off active compatibility shims tracked in activeshims.md](https://github.com/RangerConlin/Incident-Management-Assistant/issues/308).
+
 This file tracks legacy-compatibility code that is **confirmed still in active use** —
 real callers depend on it today, so it cannot be deleted yet. It exists to make sure
 these shims aren't forgotten: each one has a known reason it still exists and a known
