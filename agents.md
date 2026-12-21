@@ -58,6 +58,7 @@
 - If tests repeatedly fail with the same error that is related to the environment and not the code, stop running the tests and flag it.
 
 ## Instruction Index
+- Shared GitHub project management and AI handoff workflow: `docs/archive/design-documents/Instructions/github_project_management.md`.
 - Backlog / queued follow-up work: `backlog.md`
 - Legacy compatibility candidates (unverified, may be dead): `docs/archive/design-documents/legacycode.md`
 - Active compatibility shims (confirmed still live, pending caller migration): `docs/archive/design-documents/activeshims.md`
