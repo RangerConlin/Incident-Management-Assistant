@@ -490,3 +490,13 @@ Remaining follow-up:
 **************************************************************************************************************
 [Mobile App]
 - Narrative feed on the staff display does not identify the task that the narrative was entered in.
+
+**************************************************************************************************************
+[External Integrations — GitHub Project tracking]
+- #272 — Centrifugo: evaluate real-time delivery for the Notification Desk; preserve existing notification semantics and validate transport, authentication, and reconnection requirements before integration. https://github.com/RangerConlin/Incident-Management-Assistant/issues/272
+- #273 — OSRM: evaluate routing for mobile team turn-by-turn navigation, including coverage, rerouting, and offline limitations. https://github.com/RangerConlin/Incident-Management-Assistant/issues/273
+- #274 — GlitchTip: evaluate privacy-preserving application error reporting; exclude incident and personal data, and validate anonymization before deployment. https://github.com/RangerConlin/Incident-Management-Assistant/issues/274
+- #275 — Wiki.js: plan a documentation and knowledge base for development and user guidance. https://github.com/RangerConlin/Incident-Management-Assistant/issues/275
+- #276 — GeoServer: long-term research into optional self-hosted GIS data services; defer pending a demonstrated need. https://github.com/RangerConlin/Incident-Management-Assistant/issues/276
+- #277 — Grafana: long-term research into application performance and operational analytics. https://github.com/RangerConlin/Incident-Management-Assistant/issues/277
+- GitHub Projects is the authoritative source for issue status, priority, size, and dependencies. These entries are pointers, not implementation claims or release commitments.
