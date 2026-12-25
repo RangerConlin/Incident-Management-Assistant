@@ -31,24 +31,45 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
   late final SarAppApiClient _apiClient =
       widget._injectedApiClient ?? SarAppApiClient();
   late final bool _ownsApiClient = widget._injectedApiClient == null;
-  late final TabController _tabController =
-      TabController(length: 3, vsync: this)..addListener(() {
-        if (!_tabController.indexIsChanging && mounted) {
-          setState(() {});
-        }
-      });
+  // Created eagerly in initState (not as a lazy `late` initializer) so it
+  // exists even when the no-team empty state never builds the TabBar that
+  // would otherwise trigger it — a lazy init deferred until dispose() tried
+  // to look up the element tree's TickerMode after the widget was already
+  // deactivated and crashed (#364).
+  late final TabController _tabController;
 
   Map<String, dynamic>? _team;
   List<Map<String, dynamic>> _personnel = const [];
   List<Map<String, dynamic>> _resources = const [];
+  List<Map<String, dynamic>> _orgPositions = const [];
+  List<Map<String, dynamic>> _orgAssignments = const [];
   bool _loading = true;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 3, vsync: this)
+      ..addListener(() {
+        if (!_tabController.indexIsChanging && mounted) {
+          setState(() {});
+        }
+      });
     _load();
   }
+
+  /// Whether this user has a team to manage at all. Staff who haven't been
+  /// assigned one yet carry empty `teamId`/`teamName` (see `HomeNavArgs`'s
+  /// callers, which only fill them in when `mobile_context` reports
+  /// `hasTeam`) — without this check `_loadTeam` would try to resolve a team
+  /// named "" and surface that lookup failure as a raw error (#364).
+  bool get _hasTeamAssignment =>
+      widget.args.teamId.trim().isNotEmpty ||
+      widget.args.teamName.trim().isNotEmpty;
+
+  /// Whether this user holds an ICS command/general staff position instead
+  /// of (or in addition to not having) a field-team assignment.
+  bool get _isCommandStaff => widget.args.staffAssignments.isNotEmpty;
 
   int? get _teamIntId =>
       parseInt(_team?['int_id']) ?? parseInt(widget.args.teamId);
@@ -104,12 +125,27 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
   }
 
   Future<void> _load() async {
+    if (!_hasTeamAssignment) {
+      if (_isCommandStaff) {
+        await _loadCommandStaff();
+      } else {
+        setState(() {
+          _loading = false;
+          _errorMessage = null;
+          _team = null;
+          _personnel = const [];
+          _resources = const [];
+        });
+      }
+      return;
+    }
     setState(() {
       _loading = true;
       _errorMessage = null;
     });
     try {
       final team = await _loadTeam();
+      final memberIds = _memberIdsFromTeam(team);
       final roster = await _apiClient.fetchCheckinRoster(
         widget.args.incidentId,
       );
@@ -123,7 +159,11 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
             roster
                 .whereType<Map>()
                 .map((e) => Map<String, dynamic>.from(e))
-                .where(_belongsToCurrentTeam)
+                .where(
+                  (entry) =>
+                      _belongsToCurrentTeam(entry) ||
+                      memberIds.contains(parseInt(entry['person_record'])),
+                )
                 .toList()
               ..sort((a, b) => _personName(a).compareTo(_personName(b)));
         _resources =
@@ -147,6 +187,39 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
       if (mounted) {
         setState(() => _errorMessage = '$e');
       }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// For a command/general staff member with no field team: load the org
+  /// chart instead, so the Team tab shows who they work alongside rather
+  /// than a dead-end "no team" message (#364 follow-up).
+  Future<void> _loadCommandStaff() async {
+    setState(() {
+      _loading = true;
+      _errorMessage = null;
+    });
+    try {
+      final results = await Future.wait([
+        _apiClient.fetchOrgPositions(widget.args.incidentId),
+        _apiClient.fetchOrgAssignments(widget.args.incidentId),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _orgPositions = results[0]
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        _orgAssignments = results[1]
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      });
+    } on SarAppApiException catch (e) {
+      if (mounted) setState(() => _errorMessage = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _errorMessage = '$e');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -322,8 +395,15 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
     );
   }
 
-  Set<int> _currentMemberIds() {
-    final values = _team?['member_person_records'];
+  Set<int> _currentMemberIds() => _memberIdsFromTeam(_team);
+
+  /// The team document's canonical membership list. `member_person_records`
+  /// is set directly by QR check-in and other mobile_context flows, which
+  /// don't necessarily also set a matching `team_id` on the person's
+  /// check-in roster entry — so roster-based matching alone
+  /// (`_belongsToCurrentTeam`) can miss real members.
+  Set<int> _memberIdsFromTeam(Map<String, dynamic>? team) {
+    final values = team?['member_person_records'];
     if (values is List) {
       return values.map(parseInt).whereType<int>().toSet();
     }
@@ -465,7 +545,6 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
       context: context,
       builder: (context) => _ResourceEditDialog(
         initialResourceType: resource.entityType,
-        initialResourceId: resource.recordId,
         initialStatus: resource.currentStatus ?? 'Assigned',
         initialLocation: resource.currentLocation ?? '',
         initialNotes: resource.currentNotes ?? '',
@@ -508,8 +587,6 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
       context: context,
       builder: (context) => _ResourceEditDialog(
         initialResourceType: '${row['entity_type'] ?? 'vehicle'}',
-        initialResourceId: '${row['record_id'] ?? row['resource_id'] ?? ''}'
-            .trim(),
         initialStatus: '${row['status'] ?? 'Assigned'}',
         initialLocation: '${row['location'] ?? ''}',
         initialNotes: '${row['notes'] ?? ''}',
@@ -606,6 +683,35 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (!_hasTeamAssignment) {
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(_isCommandStaff ? 'Command Staff' : 'Team'),
+          actions: [
+            if (_isCommandStaff)
+              IconButton(
+                onPressed: _loading ? null : _load,
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Refresh',
+              ),
+          ],
+        ),
+        drawer: AppDrawer(args: widget.args),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _isCommandStaff
+            ? RefreshIndicator(
+                onRefresh: _load,
+                child: _CommandStaffView(
+                  positions: _orgPositions,
+                  assignments: _orgAssignments,
+                  errorMessage: _errorMessage,
+                  currentPersonRecord: _approvedByPersonRecord,
+                ),
+              )
+            : const _NoTeamAssignedView(),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(_teamName),
@@ -825,6 +931,129 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
       default:
         return Icons.local_shipping_outlined;
     }
+  }
+}
+
+/// Shown instead of the Members/Resources/Check-In tabs when this user has
+/// no team assignment yet, so the Team tab never tries to resolve a team
+/// named "" and surface that as a raw error (#364).
+class _NoTeamAssignedView extends StatelessWidget {
+  const _NoTeamAssignedView();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.groups_outlined,
+              size: 56,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'No team assigned yet',
+              style: theme.textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'You are not currently assigned to a team on this incident. '
+              'Check in with your team lead or supervisor to get assigned.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown instead of the Members/Resources/Check-In tabs for a command or
+/// general staff member with no field team — the ICS org chart's currently
+/// filled positions, grouped by title, with the viewer's own row highlighted.
+class _CommandStaffView extends StatelessWidget {
+  const _CommandStaffView({
+    required this.positions,
+    required this.assignments,
+    required this.errorMessage,
+    required this.currentPersonRecord,
+  });
+
+  final List<Map<String, dynamic>> positions;
+  final List<Map<String, dynamic>> assignments;
+  final String? errorMessage;
+  final int? currentPersonRecord;
+
+  static String _assignmentLabel(Map<String, dynamic> row) {
+    final name = '${row['person_name'] ?? ''}'.trim();
+    final display = name.isEmpty
+        ? 'Person ${row['person_record'] ?? ''}'
+        : name;
+    final type = '${row['assignment_type'] ?? 'primary'}';
+    if (row['trainee'] == true) return '$display (Trainee)';
+    return switch (type) {
+      'deputy' => '$display (Deputy)',
+      'staff_assistant' => '$display (Staff Assistant)',
+      _ => display,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final assignmentsByPosition = <int, List<Map<String, dynamic>>>{};
+    for (final row in assignments) {
+      final positionId = parseInt(row['position_id']);
+      if (positionId == null) continue;
+      assignmentsByPosition.putIfAbsent(positionId, () => []).add(row);
+    }
+    final filledPositions = positions.where((position) {
+      final positionId = parseInt(position['position_id']);
+      return positionId != null &&
+          (assignmentsByPosition[positionId]?.isNotEmpty ?? false);
+    }).toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (errorMessage != null)
+          _MessageCard(
+            message: errorMessage!,
+            color: Theme.of(context).colorScheme.errorContainer,
+          ),
+        const _MessageCard(
+          message:
+              'Command and general staff positions currently filled on this incident.',
+        ),
+        if (filledPositions.isEmpty)
+          const _EmptyCard(message: 'No staff positions are filled yet.')
+        else
+          ...filledPositions.map((position) {
+            final positionId = parseInt(position['position_id'])!;
+            final rows = assignmentsByPosition[positionId] ?? const [];
+            final isMine = rows.any(
+              (row) => parseInt(row['person_record']) == currentPersonRecord,
+            );
+            return Card(
+              color: isMine
+                  ? Theme.of(context).colorScheme.primaryContainer
+                  : null,
+              child: ListTile(
+                leading: const Icon(Icons.badge_outlined),
+                title: Text('${position['title'] ?? 'Position'}'),
+                subtitle: Text(rows.map(_assignmentLabel).join(', ')),
+              ),
+            );
+          }),
+      ],
+    );
   }
 }
 
@@ -1581,7 +1810,6 @@ class _AssignmentBadge extends StatelessWidget {
 class _ResourceEditDialog extends StatefulWidget {
   const _ResourceEditDialog({
     this.initialResourceType = 'vehicle',
-    this.initialResourceId = '',
     this.initialStatus = 'Assigned',
     this.initialLocation = '',
     this.initialNotes = '',
@@ -1590,7 +1818,6 @@ class _ResourceEditDialog extends StatefulWidget {
   });
 
   final String initialResourceType;
-  final String initialResourceId;
   final String initialStatus;
   final String initialLocation;
   final String initialNotes;
@@ -1618,8 +1845,6 @@ class _ResourceEditDialogState extends State<_ResourceEditDialog> {
   late String _status = _statuses.contains(widget.initialStatus)
       ? widget.initialStatus
       : _statuses.first;
-  late final TextEditingController _resourceIdController =
-      TextEditingController(text: widget.initialResourceId);
   late final TextEditingController _locationController = TextEditingController(
     text: widget.initialLocation,
   );
@@ -1629,7 +1854,6 @@ class _ResourceEditDialogState extends State<_ResourceEditDialog> {
 
   @override
   void dispose() {
-    _resourceIdController.dispose();
     _locationController.dispose();
     _notesController.dispose();
     super.dispose();
@@ -1673,15 +1897,6 @@ class _ResourceEditDialogState extends State<_ResourceEditDialog> {
                         setState(() => _resourceType = value ?? _resourceType),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _resourceIdController,
-              readOnly: widget.readOnlyIdentity,
-              decoration: const InputDecoration(
-                labelText: 'Resource record id',
-                hintText: 'Example: 7',
-              ),
-            ),
-            const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _status,
               decoration: const InputDecoration(labelText: 'Status'),
@@ -1715,13 +1930,8 @@ class _ResourceEditDialogState extends State<_ResourceEditDialog> {
         ),
         FilledButton(
           onPressed: () {
-            if (!widget.readOnlyIdentity &&
-                _resourceIdController.text.trim().isEmpty) {
-              return;
-            }
             Navigator.of(context).pop({
               'resourceType': _resourceType,
-              'resourceId': _resourceIdController.text.trim(),
               'status': _status,
               'location': _locationController.text.trim(),
               'notes': _notesController.text.trim(),

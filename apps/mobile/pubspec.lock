@@ -765,21 +765,21 @@ packages:
     source: path
     version: "3.5.6"
   tracelet_ios:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
       name: tracelet_ios
-      sha256: "660cb9301602693f8fedce3ccfeafbd3892e07d174c2af0a2a6cf178a5f59b9c"
+      sha256: "2f7682b7bd280d10c4447968ef9f98834c0658c220149a7ea0383c737cefca7e"
       url: "https://pub.dev"
     source: hosted
-    version: "3.8.8"
+    version: "3.5.6"
   tracelet_platform_interface:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
       name: tracelet_platform_interface
-      sha256: "2e2d064de55ace961f28ef32300d46ec688ac948c3753fc7509665c6b0083e55"
+      sha256: de02102334a265440bac46011912568fccfae596b8f197aed17f17cd110985b0
       url: "https://pub.dev"
     source: hosted
-    version: "3.8.8"
+    version: "3.5.6"
   tracelet_sync:
     dependency: "direct main"
     description:
@@ -789,13 +789,13 @@ packages:
     source: hosted
     version: "3.5.6"
   tracelet_web:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
       name: tracelet_web
-      sha256: "41a7210be768de406a9bc70aa01923e2e8b7c52ec9499a6cde7dfaa4a09a9847"
+      sha256: "799cefc49c7bd88bce05b2a63baf77c4eb86703a04dac89ee9447c41531a60eb"
       url: "https://pub.dev"
     source: hosted
-    version: "3.8.8"
+    version: "3.5.6"
   typed_data:
     dependency: transitive
     description:

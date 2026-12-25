@@ -74,11 +74,15 @@ class _AlertsCenterScreenState extends State<AlertsCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Alerts')),
-      drawer: AppDrawer(args: widget.args),
-      body: _buildBody(context),
-      bottomNavigationBar: AppBottomNav(current: AppTab.alerts, args: widget.args),
+    return TabBackHandler(
+      current: AppTab.alerts,
+      args: widget.args,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Alerts')),
+        drawer: AppDrawer(args: widget.args),
+        body: _buildBody(context),
+        bottomNavigationBar: AppBottomNav(current: AppTab.alerts, args: widget.args),
+      ),
     );
   }
 

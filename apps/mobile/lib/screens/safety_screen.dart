@@ -180,6 +180,17 @@ class _SafetyScreenState extends State<SafetyScreen> {
       leading: const Icon(Icons.warning_amber_outlined),
       title: Text('${row['title'] ?? 'Untitled hazard'}'),
       subtitle: subtitle.isEmpty ? null : Text(subtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => _showHazardDetail(row),
+    );
+  }
+
+  Future<void> _showHazardDetail(Map<String, dynamic> row) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => _HazardDetailSheet(hazard: row),
     );
   }
 
@@ -224,4 +235,181 @@ class _Count extends StatelessWidget {
       Text(label, textAlign: TextAlign.center),
     ],
   );
+}
+
+/// Full detail for a single hazard, reached by tapping its row in
+/// `ACTIVE HAZARDS` — the list view only ever showed title/location/band.
+class _HazardDetailSheet extends StatelessWidget {
+  const _HazardDetailSheet({required this.hazard});
+
+  final Map<String, dynamic> hazard;
+
+  static String _text(dynamic value) => '${value ?? ''}'.trim();
+
+  static List<String> _stringList(dynamic value) {
+    if (value is! List) return const [];
+    return value
+        .map((e) => '$e'.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final title = _text(hazard['title']);
+    final category = _text(hazard['category']);
+    final description = _text(hazard['description']);
+    final location = _text(hazard['location_text']);
+    final safetyLanguage = _text(hazard['safety_language']);
+    final notes = _text(hazard['notes']);
+    final controls = _stringList(hazard['controls']);
+    final ppe = _stringList(hazard['ppe']);
+    final residual = hazard['spe_residual'] is Map
+        ? Map<String, dynamic>.from(hazard['spe_residual'] as Map)
+        : const <String, dynamic>{};
+    final initial = hazard['default_spe'] is Map
+        ? Map<String, dynamic>.from(hazard['default_spe'] as Map)
+        : const <String, dynamic>{};
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title.isEmpty ? 'Untitled hazard' : title,
+                style: theme.textTheme.titleLarge,
+              ),
+              if (category.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  category,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (location.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _DetailRow(label: 'Location', value: location),
+              ],
+              if (initial.isNotEmpty || residual.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    if (initial.isNotEmpty)
+                      Expanded(child: _SpeChip(label: 'Initial risk', spe: initial)),
+                    if (initial.isNotEmpty && residual.isNotEmpty)
+                      const SizedBox(width: 8),
+                    if (residual.isNotEmpty)
+                      Expanded(child: _SpeChip(label: 'Residual risk', spe: residual)),
+                  ],
+                ),
+              ],
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text('Description', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 4),
+                Text(description),
+              ],
+              if (controls.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text('Controls', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 4),
+                for (final control in controls) Text('• $control'),
+              ],
+              if (ppe.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text('Required PPE', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 4),
+                for (final item in ppe) Text('• $item'),
+              ],
+              if (safetyLanguage.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text('Safety Briefing Language', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 4),
+                Text(safetyLanguage),
+              ],
+              if (notes.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text('Notes', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 4),
+                Text(notes),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 84,
+          child: Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        Expanded(child: Text(value)),
+      ],
+    );
+  }
+}
+
+class _SpeChip extends StatelessWidget {
+  const _SpeChip({required this.label, required this.spe});
+
+  final String label;
+  final Map<String, dynamic> spe;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final band = '${spe['band'] ?? ''}'.trim();
+    final score = spe['score'];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          Text(
+            [
+              if (band.isNotEmpty) band,
+              if (score != null) 'Score $score',
+            ].join(' · '),
+            style: theme.textTheme.titleSmall,
+          ),
+        ],
+      ),
+    );
+  }
 }

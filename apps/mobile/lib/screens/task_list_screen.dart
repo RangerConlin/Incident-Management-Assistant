@@ -128,7 +128,10 @@ class _TaskListScreenState extends State<TaskListScreen> {
   @override
   Widget build(BuildContext context) {
     final filteredTasks = _filteredTasks;
-    return Scaffold(
+    return TabBackHandler(
+      current: AppTab.tasks,
+      args: widget.args,
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('Tasks'),
         actions: [
@@ -208,6 +211,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
       bottomNavigationBar: AppBottomNav(
         current: AppTab.tasks,
         args: widget.args,
+      ),
       ),
     );
   }

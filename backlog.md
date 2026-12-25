@@ -487,6 +487,3 @@ Remaining follow-up:
 **************************************************************************************************************
 [New Features]
 - Create new initial response module that can handle non SAR activities.  Ex. severe storm response allows for rapid creation and standup of an EOC during the initial response (specifically teams and tasks)
-**************************************************************************************************************
-[Mobile App]
-- Narrative feed on the staff display does not identify the task that the narrative was entered in.

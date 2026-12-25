@@ -86,3 +86,33 @@ class AppBottomNav extends StatelessWidget {
     );
   }
 }
+
+/// Wraps a tab screen so the system/Android back gesture returns to the
+/// Dashboard tab instead of exiting the app. Each tab screen swaps itself in
+/// with `pushReplacement` (see [AppBottomNav.navigateTo]), so there is
+/// nothing on the navigation stack to pop back to on a non-dashboard tab;
+/// without this, back would close the app from any tab.
+class TabBackHandler extends StatelessWidget {
+  const TabBackHandler({
+    super.key,
+    required this.current,
+    required this.args,
+    required this.child,
+  });
+
+  final AppTab current;
+  final HomeNavArgs args;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: current == AppTab.dashboard,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        AppBottomNav.navigateTo(context, AppTab.dashboard, args);
+      },
+      child: child,
+    );
+  }
+}

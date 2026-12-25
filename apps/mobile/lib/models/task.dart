@@ -35,6 +35,26 @@ class Task {
     4: 'Critical',
   };
 
+  static const Map<String, int> _priorityByLabel = {
+    'low': 1,
+    'medium': 2,
+    'high': 3,
+    'critical': 4,
+  };
+
+  /// Parses `priority` from either shape the API sends: a numeric 1-4 (as
+  /// used by `/operations/tasks-for-assignment`) or the resolved label
+  /// string, e.g. "Medium" (as `/operations/tasks` — the endpoint this app's
+  /// task list and detail screens use — returns the field exactly as
+  /// stored). Parsing only the numeric shape left every task showing
+  /// "Unknown" here.
+  static int _parsePriority(dynamic raw) {
+    final asInt = parseInt(raw);
+    if (asInt != null && priorityMap.containsKey(asInt)) return asInt;
+    final label = '$raw'.trim().toLowerCase();
+    return _priorityByLabel[label] ?? 0;
+  }
+
   String get priorityLabel => priorityMap[priority] ?? 'Unknown';
 
   String get typeLabel => taskType ?? category ?? '—';
@@ -54,7 +74,7 @@ class Task {
       taskNumber: '${json['task_id'] ?? json['int_id'] ?? json['id'] ?? '—'}',
       title: '${json['title'] ?? ''}',
       status: '${json['status'] ?? ''}',
-      priority: parseInt(json['priority']) ?? 0,
+      priority: _parsePriority(json['priority']),
       category: nullIfBlank(json['category']),
       taskType: nullIfBlank(json['task_type']),
       location: nullIfBlank(json['location']),

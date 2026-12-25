@@ -28,6 +28,19 @@ class Ics206Plan {
       procedures.content.isEmpty &&
       signatures.isEmpty;
 
+  /// Whether this plan has any of the substantive sections a field user
+  /// would actually come here to read (aid stations, hospitals, procedures,
+  /// etc.) — as opposed to only its approval signature block. A plan can be
+  /// signed off before those are filled in, and the viewer needs to say so
+  /// plainly rather than silently rendering nothing but the approval card.
+  bool get hasContent =>
+      aidStations.isNotEmpty ||
+      ambulanceServices.isNotEmpty ||
+      hospitals.isNotEmpty ||
+      airAmbulance.isNotEmpty ||
+      medicalComms.isNotEmpty ||
+      procedures.content.isNotEmpty;
+
   static List<Ics206Record> recordsFromJsonList(List<dynamic> rows) {
     return rows
         .whereType<Map>()

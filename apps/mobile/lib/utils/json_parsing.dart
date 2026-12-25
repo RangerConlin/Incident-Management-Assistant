@@ -23,7 +23,7 @@ bool parseIntBool(dynamic value) {
 }
 
 String? nullIfBlank(dynamic value) {
-  final text = value as String?;
-  if (text == null || text.trim().isEmpty) return null;
-  return text;
+  if (value == null) return null;
+  final text = '$value'.trim();
+  return text.isEmpty ? null : text;
 }

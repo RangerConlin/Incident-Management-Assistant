@@ -37,6 +37,14 @@ class _QrScannerScreenState extends State<QrScannerScreen>
   StreamSubscription<BarcodeCapture>? _barcodeSubscription;
   String? _result;
 
+  /// When on, a successful scan is reported via [QrScannerScreen.onScanned]
+  /// (if given) and a brief confirmation is shown, but the camera keeps
+  /// running so the next code can be scanned immediately — for scanning a
+  /// batch of equipment/location/check-in codes without reopening the
+  /// scanner each time. Off by default, matching the previous
+  /// scan-once-then-review behavior.
+  bool _continuousScan = false;
+
   @override
   void initState() {
     super.initState();
@@ -90,15 +98,28 @@ class _QrScannerScreenState extends State<QrScannerScreen>
   }
 
   void _acceptResult(String value) {
-    if (!mounted || _result != null || value.isEmpty) {
+    if (!mounted || value.isEmpty) {
       return;
     }
-    setState(() => _result = value);
     final onScanned = widget.onScanned;
+    if (_continuousScan) {
+      if (_result != null) return;
+      if (onScanned != null) unawaited(onScanned(value));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('Scanned: $value')));
+      return;
+    }
+    if (_result != null) return;
+    setState(() => _result = value);
     if (onScanned != null) unawaited(onScanned(value));
     if (_controller.value.isRunning) {
       unawaited(_controller.stop());
     }
+  }
+
+  void _toggleContinuousScan(bool value) {
+    setState(() => _continuousScan = value);
   }
 
   Future<void> _scanAnother() async {
@@ -133,7 +154,26 @@ class _QrScannerScreenState extends State<QrScannerScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('QR Scanner')),
+      appBar: AppBar(
+        title: const Text('QR Scanner'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Continuous', style: TextStyle(fontSize: 13)),
+                Switch(
+                  value: _continuousScan,
+                  onChanged: widget.scannerBuilder == null
+                      ? _toggleContinuousScan
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
       drawer: AppDrawer(args: widget.args),
       body: SafeArea(
         child: _result == null ? _buildScanner(context) : _buildResult(context),
@@ -169,7 +209,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
         Padding(
           padding: const EdgeInsets.all(16),
           child: Text(
-            'Center a QR code in the frame. Scanning stops after one code is read.',
+            _continuousScan
+                ? 'Center a QR code in the frame. Scanning continues after each code is read.'
+                : 'Center a QR code in the frame. Scanning stops after one code is read.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium,
           ),

@@ -745,7 +745,10 @@ class _MapScreenState extends State<MapScreen> {
   @override
   Widget build(BuildContext context) {
     final center = _center;
-    return Scaffold(
+    return TabBackHandler(
+      current: AppTab.map,
+      args: widget.args,
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('Map'),
         actions: [
@@ -834,17 +837,6 @@ class _MapScreenState extends State<MapScreen> {
                         setState(() => _coordinateMode = !_coordinateMode),
                   ),
                 ),
-                if (_visibleTeamLocations.isEmpty && _myLocation == null)
-                  Positioned(
-                    left: 12,
-                    right: 12,
-                    top: 78,
-                    child: _MapBannerCard(
-                      icon: Icons.location_off_outlined,
-                      message:
-                          'No active map locations yet. Enable tracking in Settings or wait for team locations to report.',
-                    ),
-                  ),
                 if (_coordinateMode)
                   const Positioned(
                     left: 12,
@@ -864,6 +856,7 @@ class _MapScreenState extends State<MapScreen> {
               ],
             ),
       bottomNavigationBar: AppBottomNav(current: AppTab.map, args: widget.args),
+      ),
     );
   }
 }

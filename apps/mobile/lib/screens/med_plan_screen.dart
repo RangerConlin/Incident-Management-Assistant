@@ -152,6 +152,34 @@ class _MedPlanScreenState extends State<MedPlanScreen> {
                   ),
             ),
           ),
+        if (!plan.hasContent)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Card(
+              color: Theme.of(context).colorScheme.surfaceContainerHigh,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'This operational period has a signed-off plan, but no aid '
+                        'stations, hospitals, or procedures have been entered yet.',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         if (plan.procedures.content.isNotEmpty)
           SectionCard(
             title: 'MEDICAL EMERGENCY PROCEDURES',

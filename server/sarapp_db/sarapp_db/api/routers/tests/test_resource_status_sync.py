@@ -65,11 +65,53 @@ def test_adding_team_member_checks_them_into_roster():
     assert row is not None
     assert row["status"] == "Assigned"
     assert row["assigned_to"] == "GT-1 Alpha"
+    # The stable id, not just the display name, must be cached so a later
+    # team rename can't desync who is matched to this assignment.
+    assert row["assignment_reference"] == team_id
 
     roster_res = TestClient(app).get(f"/api/incidents/{INCIDENT_ID}/checkin/roster")
     roster = next(r for r in roster_res.json() if r["person_record"] == PERSON_RECORD)
     assert roster["status"] == "Assigned"
     assert roster["team"] == "GT-1 Alpha"
+    assert roster["team_id"] == team_id
+
+    _reset()
+
+
+def test_renaming_team_resyncs_existing_members_display_label():
+    """A rename alone (no member_person_records in the PATCH body) must not
+    leave existing members' cached `assigned_to` pointing at the old name —
+    see operations.py's `update_team`: the add/remove diff only touches
+    members that changed, so a plain rename needs its own resync path.
+    """
+    _reset()
+    app = create_app()
+    with TestClient(app) as client:
+        create_res = client.post(
+            f"/api/incidents/{INCIDENT_ID}/operations/teams",
+            json={
+                "name": "GT-1 Alpha",
+                "team_type": "GT",
+                "member_person_records": [PERSON_RECORD],
+            },
+        )
+        team_id = create_res.json()["int_id"]
+
+        rename_res = client.patch(
+            f"/api/incidents/{INCIDENT_ID}/operations/teams/{team_id}",
+            json={"name": "GT-1 Renamed"},
+        )
+        assert rename_res.status_code == 200, rename_res.text
+
+    row = _resource_status_row(INCIDENT_ID, PERSON_RECORD)
+    assert row is not None
+    assert row["assigned_to"] == "GT-1 Renamed"
+    assert row["assignment_reference"] == team_id
+
+    roster_res = TestClient(app).get(f"/api/incidents/{INCIDENT_ID}/checkin/roster")
+    roster = next(r for r in roster_res.json() if r["person_record"] == PERSON_RECORD)
+    assert roster["team"] == "GT-1 Renamed"
+    assert roster["team_id"] == team_id
 
     _reset()
 

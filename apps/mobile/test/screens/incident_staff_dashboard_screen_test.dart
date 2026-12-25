@@ -62,9 +62,6 @@ SarAppApiClient _buildClient({
     if (path.endsWith('/safety/hazards')) {
       return http.Response(jsonEncode([]), 200);
     }
-    if (path.endsWith('/objectives')) {
-      return http.Response(jsonEncode([]), 200);
-    }
     if (path.endsWith('/narratives')) {
       return http.Response(jsonEncode([]), 200);
     }
@@ -104,7 +101,10 @@ void main() {
     expect(find.text('YOUR ASSIGNMENT'), findsNothing);
     expect(find.byIcon(Icons.swap_horiz), findsNothing);
     expect(find.text('TEAMS ACTIVE'), findsOneWidget);
-    expect(find.text('No objectives recorded yet.'), findsOneWidget);
+
+    // Incident Objectives was removed from this screen entirely (#358):
+    // it isn't something a staff member needs here.
+    expect(find.textContaining('INCIDENT OBJECTIVES'), findsNothing);
   });
 
   testWidgets('staff position with no team shows the assignment card, no switch icon', (

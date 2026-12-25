@@ -25,12 +25,17 @@ class NarrativeEntry {
   final bool critical;
 
   factory NarrativeEntry.fromJson(Map<String, dynamic> json) {
+    // `entered_by` is the raw person_record id; the API resolves it to a
+    // name in `entered_by_display` (see task_narratives.py's
+    // `_attach_entered_by_display`). Fall back to the raw id only if the
+    // server couldn't resolve a name.
+    final displayName = nullIfBlank(json['entered_by_display']);
     return NarrativeEntry(
       id: '${json['id'] ?? json['_id'] ?? ''}',
       taskId: parseInt(json['task_id']) ?? -1,
       timestamp: parseDateTime(json['timestamp']) ?? DateTime.fromMillisecondsSinceEpoch(0),
       narrative: '${json['narrative'] ?? ''}',
-      enteredBy: '${json['entered_by'] ?? ''}',
+      enteredBy: displayName ?? '${json['entered_by'] ?? ''}',
       teamNum: nullIfBlank(json['team_num']),
       critical: parseIntBool(json['critical']),
     );

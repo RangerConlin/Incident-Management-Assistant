@@ -14,10 +14,16 @@ class NarrativeFeed extends StatelessWidget {
     super.key,
     required this.entries,
     this.onRefresh,
+    this.taskTitleById = const {},
   });
 
   final List<NarrativeEntry> entries;
   final Future<void> Function()? onRefresh;
+
+  /// Task int id -> title, for showing the originating task on entries that
+  /// are linked to one. Omit when every entry already belongs to a single
+  /// task the caller is showing in context (e.g. a per-task narrative feed).
+  final Map<int, String> taskTitleById;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +57,7 @@ class NarrativeFeed extends StatelessWidget {
           return NarrativeEntryTile(
             entry: entry,
             category: categorizeNarrative(entry, entries),
+            taskTitle: taskTitleById[entry.taskId],
           );
         },
       );
@@ -62,10 +69,18 @@ class NarrativeFeed extends StatelessWidget {
 }
 
 class NarrativeEntryTile extends StatelessWidget {
-  const NarrativeEntryTile({super.key, required this.entry, required this.category});
+  const NarrativeEntryTile({
+    super.key,
+    required this.entry,
+    required this.category,
+    this.taskTitle,
+  });
 
   final NarrativeEntry entry;
   final NarrativeCategory category;
+
+  /// The originating task's title, if `entry.taskId` resolved to one.
+  final String? taskTitle;
 
   Color _categoryColor() {
     switch (category) {
@@ -133,6 +148,29 @@ class NarrativeEntryTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(entry.narrative, style: theme.textTheme.bodyMedium),
+                if (taskTitle != null && taskTitle!.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.assignment_outlined,
+                        size: 12,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          taskTitle!,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

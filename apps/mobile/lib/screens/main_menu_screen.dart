@@ -179,9 +179,9 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            _buildProfileCard(theme),
-            const SizedBox(height: 12),
             _buildConnectionCard(theme),
+            const SizedBox(height: 12),
+            _buildProfileCard(theme),
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: blocker == null ? _openIncidentPicker : null,

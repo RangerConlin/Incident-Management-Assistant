@@ -401,6 +401,7 @@ def fetch_roster(
 
         row_status = d.get("status") or "Pending"
         assigned_to = d.get("assigned_to")
+        assignment_reference = d.get("assignment_reference")
 
         if ci_status and ci_status not in ("All", ""):
             # Map legacy check-in status values to resource_status canonical values
@@ -428,7 +429,7 @@ def fetch_roster(
             "rank": rank,
             "role": (identity or {}).get("primary_role") or (identity or {}).get("role"),
             "team": assigned_to or "—",
-            "team_id": None,
+            "team_id": assignment_reference,
             "phone": phone,
             "callsign": callsign,
             "status": row_status,

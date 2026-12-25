@@ -23,7 +23,6 @@ import '../services/chat_presence_service.dart';
 import '../services/local_profile_store.dart';
 import '../services/notification_store.dart';
 import '../services/push_notification_service.dart';
-import '../services/server_connection_store.dart';
 import '../services/session_store.dart';
 import '../services/tracking_service.dart';
 import 'arc_horizon_mark.dart';
@@ -64,13 +63,10 @@ class AppDrawer extends StatelessWidget {
       await SessionStore.clear();
       if (clearIdentity) {
         // A real log out, not just switching incidents: forget who was
-        // using this device and which server they were on. Logging back in
-        // re-fetches this operator's catalog record from the server (see
-        // ProfileScreen's Person ID lookup) instead of leaving them to
-        // retype everything, so clearing this here is no longer the
-        // one-way trip it used to be.
+        // using this device. The server connection is left in place — the
+        // operator stays on the same server/org and only needs to pick a
+        // profile again on next login, instead of re-entering the server.
         await LocalProfileStore.clear();
-        await ServerConnectionStore.setActive('');
       }
     } catch (error) {
       // Do not strand the operator on the dashboard because local storage

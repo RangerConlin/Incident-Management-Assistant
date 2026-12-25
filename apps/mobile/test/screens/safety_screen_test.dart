@@ -69,6 +69,52 @@ void main() {
     expect(find.text('Scaffold only'), findsNothing);
   });
 
+  testWidgets('tapping a hazard opens its detail sheet', (tester) async {
+    final client = _client((request) async {
+      if (request.url.path.endsWith('/safety/hazards')) {
+        return http.Response(
+          jsonEncode([
+            {
+              'title': 'Loose rock',
+              'category': 'Terrain',
+              'description': 'Unstable rockfall above the trail.',
+              'location_text': 'North ridge',
+              'controls': ['Spotters posted', 'Hard hats required'],
+              'ppe': ['Helmet'],
+              'notes': 'Reassess after rain.',
+              'default_spe': {'band': 'Possible', 'score': 12},
+              'spe_residual': {'band': 'Unlikely', 'score': 4},
+            },
+          ]),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/safety/reports')) {
+        return http.Response(jsonEncode([]), 200);
+      }
+      return http.Response('not found', 404);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SafetyScreen(args: _args, apiClient: client),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Loose rock'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Terrain'), findsOneWidget);
+    expect(find.text('Unstable rockfall above the trail.'), findsOneWidget);
+    expect(find.text('• Spotters posted'), findsOneWidget);
+    expect(find.text('• Hard hats required'), findsOneWidget);
+    expect(find.text('• Helmet'), findsOneWidget);
+    expect(find.text('Reassess after rain.'), findsOneWidget);
+    expect(find.text('Unlikely · Score 4'), findsOneWidget);
+    expect(find.text('Possible · Score 12'), findsOneWidget);
+  });
+
   testWidgets('submits a real field safety report', (tester) async {
     Map<String, dynamic>? posted;
     final client = _client((request) async {

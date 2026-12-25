@@ -362,22 +362,11 @@ class _FieldDashboardScreenState extends State<FieldDashboardScreen> {
         onTap: _onAddNarrative,
       ),
       FieldActionItem(
-        icon: Icons.chat_bubble_outline,
-        label: 'Messages',
-        onTap: () =>
-            AppBottomNav.navigateTo(context, AppTab.messages, _navArgs),
-      ),
-      FieldActionItem(
         icon: Icons.warning_amber_outlined,
         label: 'Report Hazard',
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => ReportHazardScreen(args: _navArgs)),
         ),
-      ),
-      FieldActionItem(
-        icon: Icons.assignment_outlined,
-        label: 'Forms',
-        onTap: () => _openComingSoon('Forms'),
       ),
       FieldActionItem(
         icon: Icons.more_horiz,
@@ -395,7 +384,10 @@ class _FieldDashboardScreenState extends State<FieldDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return TabBackHandler(
+      current: AppTab.dashboard,
+      args: _navArgs,
+      child: Scaffold(
       appBar: IncidentHeaderBar(
         incident: _incidentContext,
         teamName: widget.teamName,
@@ -422,6 +414,7 @@ class _FieldDashboardScreenState extends State<FieldDashboardScreen> {
       bottomNavigationBar: AppBottomNav(
         current: AppTab.dashboard,
         args: _navArgs,
+      ),
       ),
     );
   }

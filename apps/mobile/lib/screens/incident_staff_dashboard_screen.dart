@@ -19,12 +19,9 @@ import '../widgets/app_drawer.dart';
 import '../widgets/field_action_grid.dart';
 import '../widgets/incident_stat_tiles.dart';
 import '../widgets/narrative_feed.dart';
-import '../widgets/section_card.dart';
 import '../widgets/staff_assignment_card.dart';
 import '../widgets/team_overview_list.dart';
-import 'coming_soon_screen.dart';
 import 'field_dashboard_screen.dart';
-import 'reference_library_screen.dart';
 import 'profile_qr_review_screen.dart';
 import 'qr_scanner_screen.dart';
 import 'safety_screen.dart';
@@ -69,7 +66,6 @@ class _IncidentStaffDashboardScreenState
   List<Team> _teams = const [];
   Map<String, TeamTypeDefinition> _teamTypes = const {};
   Map<int, String> _taskTitleById = const {};
-  List<Map<String, dynamic>> _objectives = const [];
   List<NarrativeEntry> _narratives = const [];
   int _openTasks = 0;
   int _personnelOnIncident = 0;
@@ -175,7 +171,6 @@ class _IncidentStaffDashboardScreenState
         _apiClient.fetchTasks(widget.incidentId),
         _apiClient.fetchCheckinRoster(widget.incidentId),
         _apiClient.fetchHazards(widget.incidentId, opPeriod: opPeriod),
-        _apiClient.fetchObjectives(widget.incidentId),
         _apiClient.fetchNarratives(widget.incidentId),
         _apiClient.fetchTeamTypes(),
       ]);
@@ -191,24 +186,14 @@ class _IncidentStaffDashboardScreenState
           .toList();
       final roster = results[3] as List;
       final hazards = results[4] as List;
-      final objectives =
-          (results[5] as List)
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList()
-            ..sort(
-              (a, b) => ((a['display_order'] as int?) ?? 0).compareTo(
-                (b['display_order'] as int?) ?? 0,
-              ),
-            );
       final narratives =
-          (results[6] as List)
+          (results[5] as List)
               .whereType<Map>()
               .map((e) => NarrativeEntry.fromJson(Map<String, dynamic>.from(e)))
               .toList()
             ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
       final teamTypes = <String, TeamTypeDefinition>{};
-      for (final raw in (results[7] as List).whereType<Map>()) {
+      for (final raw in (results[6] as List).whereType<Map>()) {
         final definition = TeamTypeDefinition.fromJson(
           Map<String, dynamic>.from(raw),
         );
@@ -229,7 +214,6 @@ class _IncidentStaffDashboardScreenState
         _teams = teams;
         _teamTypes = teamTypes;
         _taskTitleById = taskTitleById;
-        _objectives = objectives;
         _narratives = narratives;
         _openTasks = openTasks;
         _personnelOnIncident = roster.length;
@@ -304,6 +288,7 @@ class _IncidentStaffDashboardScreenState
     teamId: _mobileContext?.hasTeam == true ? _mobileContext!.teamId : '',
     teamName: _mobileContext?.hasTeam == true ? _mobileContext!.teamName : '',
     session: widget.session,
+    staffAssignments: _mobileContext?.staffAssignments ?? const [],
   );
 
   List<FieldActionItem> _quickActions() => [
@@ -313,39 +298,11 @@ class _IncidentStaffDashboardScreenState
       onTap: _openCheckinScanner,
     ),
     FieldActionItem(
-      icon: Icons.chat_bubble_outline,
-      label: 'Messages',
-      onTap: () => AppBottomNav.navigateTo(context, AppTab.messages, _navArgs),
-    ),
-    FieldActionItem(
-      icon: Icons.assignment_outlined,
-      label: 'Forms',
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => ComingSoonScreen(title: 'Forms', args: _navArgs),
-        ),
-      ),
-    ),
-    FieldActionItem(
       icon: Icons.health_and_safety_outlined,
       label: 'Safety / GAR',
       onTap: () => Navigator.of(
         context,
       ).push(MaterialPageRoute(builder: (_) => SafetyScreen(args: _navArgs))),
-    ),
-    FieldActionItem(
-      icon: Icons.library_books_outlined,
-      label: 'Reference Library',
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => ReferenceLibraryScreen(args: _navArgs),
-        ),
-      ),
-    ),
-    FieldActionItem(
-      icon: Icons.map_outlined,
-      label: 'Map',
-      onTap: () => AppBottomNav.navigateTo(context, AppTab.map, _navArgs),
     ),
   ];
 
@@ -389,11 +346,34 @@ class _IncidentStaffDashboardScreenState
     return opPrefix.isEmpty ? title : '$opPrefix · $title';
   }
 
+  /// The header subtitle already shows the first assignment's bare title.
+  /// Only show the "Your assignment" card when it carries something the
+  /// header doesn't: more than one assignment, extra detail (classification,
+  /// start time, assignment type) on the single assignment, or the "also on
+  /// a team" / "Switch to Team View" banner.
+  bool _assignmentCardAddsInfo(
+    List<Map<String, dynamic>> assignments,
+    bool hasTeam,
+  ) {
+    if (assignments.isEmpty) return false;
+    if (assignments.length > 1 || hasTeam) return true;
+    final only = assignments.first;
+    final classification = '${only['classification'] ?? ''}'.trim();
+    final assignmentType = '${only['assignment_type'] ?? ''}'.trim();
+    final startTime = only['start_time'];
+    return classification.isNotEmpty ||
+        assignmentType.isNotEmpty ||
+        (startTime != null && '$startTime'.trim().isNotEmpty);
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasTeamNow = _mobileContext?.hasTeam ?? false;
     final theme = Theme.of(context);
-    return Scaffold(
+    return TabBackHandler(
+      current: AppTab.dashboard,
+      args: _navArgs,
+      child: Scaffold(
       appBar: AppBar(
         toolbarHeight: 96,
         leading: Builder(
@@ -456,6 +436,7 @@ class _IncidentStaffDashboardScreenState
         current: AppTab.dashboard,
         args: _navArgs,
       ),
+      ),
     );
   }
 
@@ -494,21 +475,18 @@ class _IncidentStaffDashboardScreenState
     final theme = Theme.of(context);
     final mobileContext = _mobileContext;
     final assignments = mobileContext?.staffAssignments ?? const [];
-    final ownTeamId = mobileContext?.hasTeam == true
-        ? int.tryParse(mobileContext!.teamId)
-        : null;
+    final hasTeam = mobileContext?.hasTeam == true;
+    final ownTeamId = hasTeam ? int.tryParse(mobileContext!.teamId) : null;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (assignments.isNotEmpty)
+          if (_assignmentCardAddsInfo(assignments, hasTeam))
             StaffAssignmentCard(
               assignments: assignments,
-              teamName: mobileContext?.hasTeam == true
-                  ? mobileContext!.teamName
-                  : null,
+              teamName: hasTeam ? mobileContext!.teamName : null,
               onSwitchToTeamView: _switchToTeamView,
             ),
           IncidentStatTiles(
@@ -517,28 +495,6 @@ class _IncidentStaffDashboardScreenState
             openTasks: _openTasks,
             personnelOnIncident: _personnelOnIncident,
             openSafetyIssues: _openSafetyIssues,
-          ),
-          SectionCard(
-            title: _currentOpPeriod != null
-                ? 'INCIDENT OBJECTIVES · OP $_currentOpPeriod'
-                : 'INCIDENT OBJECTIVES',
-            child: _objectives.isEmpty
-                ? Text(
-                    'No objectives recorded yet.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final objective in _objectives)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Text('${objective['text'] ?? ''}'),
-                        ),
-                    ],
-                  ),
           ),
           TeamOverviewList(
             teams: _teams,
@@ -551,6 +507,16 @@ class _IncidentStaffDashboardScreenState
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+            child: Text(
+              'RECENT NARRATIVE',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ),
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             height: 320,
@@ -560,7 +526,11 @@ class _IncidentStaffDashboardScreenState
               borderRadius: BorderRadius.circular(12),
             ),
             clipBehavior: Clip.antiAlias,
-            child: NarrativeFeed(entries: _narratives, onRefresh: _load),
+            child: NarrativeFeed(
+              entries: _narratives,
+              onRefresh: _load,
+              taskTitleById: _taskTitleById,
+            ),
           ),
           FieldActionGrid(items: _quickActions()),
         ],

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.0.10+19
+version: 0.1.0+20
 
 environment:
   sdk: ^3.12.2
@@ -68,6 +68,18 @@ dependency_overrides:
   # reference that fails to compile in this Flutter/AGP build.
   tracelet_android:
     path: third_party/tracelet_android_3_5_6
+  # Without this, pub resolves tracelet_platform_interface (and
+  # tracelet_ios/tracelet_web) to the newest version satisfying their loose
+  # constraints — 3.8.8 — even though tracelet/tracelet_sync/tracelet_android
+  # above are pinned to 3.5.6. That skew is the map screen's "codegen version
+  # vs runtime version" crash: tracelet_platform_interface's Rust-bridge
+  # generated code was regenerated for 3.8.8 and no longer matches the
+  # flutter_rust_bridge 2.12.0 runtime pinned above for the 3.5.6 generation,
+  # nor the vendored tracelet_android fork's native code. Pin the whole
+  # family to 3.5.6 so every generated layer comes from the same codegen run.
+  tracelet_platform_interface: 3.5.6
+  tracelet_ios: 3.5.6
+  tracelet_web: 3.5.6
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

@@ -254,6 +254,37 @@ class SarAppApiClient {
   Future<List<dynamic>> fetchCheckinRoster(String incidentId) =>
       _getJsonList('/api/incidents/$incidentId/checkin/roster');
 
+  /// ICS command/general staff positions (title, classification, hierarchy)
+  /// on the incident's org chart. Pair with [fetchOrgAssignments] for who
+  /// currently holds each one — positions don't embed resolved names.
+  Future<List<dynamic>> fetchOrgPositions(String incidentId) =>
+      _getJsonList('/api/incidents/$incidentId/org/positions');
+
+  /// Active assignments across all org positions, each with a
+  /// server-resolved `person_name` for display.
+  Future<List<dynamic>> fetchOrgAssignments(String incidentId) =>
+      _getJsonList('/api/incidents/$incidentId/org/assignments', {
+        'active_only': true,
+      });
+
+  /// Named incident facilities (ICP, staging areas, aid stations, etc.)
+  /// with their mapped coordinates, when set.
+  Future<List<dynamic>> fetchFacilities(String incidentId) =>
+      _getJsonList('/api/incidents/$incidentId/facilities');
+
+  /// Reference library documents (SOPs, maps, training guides) — a
+  /// master-level catalog, not scoped to an incident.
+  Future<List<dynamic>> fetchReferenceDocuments({
+    String category = '',
+    String search = '',
+  }) => _getJsonList('/api/master/reference-library/documents', {
+    'category': category,
+    'search': search,
+  });
+
+  Future<List<dynamic>> fetchReferenceCollections() =>
+      _getJsonList('/api/master/reference-library/collections');
+
   Future<List<dynamic>> searchPersonnel(
     String incidentId, {
     String query = '',
@@ -689,19 +720,6 @@ class SarAppApiClient {
       'flagged': severity == 'High' || severity == 'Emergency',
     },
   );
-
-  /// IC objectives for the Incident Staff dashboard. Deliberately not
-  /// filtered by operational period here — the objectives router's
-  /// `op_period_id` expects an internal planning-period id, not the plain
-  /// period number [fetchOpPeriods] returns, so callers that only have the
-  /// latter should leave this unset rather than filter on the wrong value.
-  Future<List<dynamic>> fetchObjectives(
-    String incidentId, {
-    String? opPeriodId,
-  }) => _getJsonList('/api/objectives', {
-    'incident_id': incidentId,
-    'op_period_id': ?opPeriodId,
-  });
 
   Future<Ics205Plan> fetchIcs205Plan(String incidentId, {int? opPeriod}) async {
     final query = {'op_period_id': ?opPeriod};

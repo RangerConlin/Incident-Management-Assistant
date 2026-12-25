@@ -318,6 +318,7 @@ class _MessageInboxScreenState extends State<MessageInboxScreen> {
         ],
       ),
     );
+    controller.dispose();
     if (name == null || name.isEmpty || _currentUserId.isEmpty) return;
 
     try {
@@ -479,7 +480,10 @@ class _MessageInboxScreenState extends State<MessageInboxScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return TabBackHandler(
+      current: AppTab.messages,
+      args: widget.args,
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('Messages'),
         actions: [
@@ -513,6 +517,7 @@ class _MessageInboxScreenState extends State<MessageInboxScreen> {
         },
       ),
       bottomNavigationBar: AppBottomNav(current: AppTab.messages, args: widget.args),
+      ),
     );
   }
 

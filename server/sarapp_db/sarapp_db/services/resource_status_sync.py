@@ -66,6 +66,7 @@ def set_personnel_assignment(
     person_record: int,
     *,
     assigned_to: str | None = None,
+    assignment_reference: Any | None = None,
     bump_to_assigned: bool = True,
     changed_by: str = "Assignment sync",
 ) -> None:
@@ -73,14 +74,21 @@ def set_personnel_assignment(
 
     Creates a "Pending" row if the person has never been checked in at all
     (so they have something for the Check-In page to show), then, when
-    `assigned_to` is given, sets it as their team/unit. When `bump_to_assigned`
-    is true and their status hasn't progressed past "Pending" yet, advances
-    it to "Assigned" so they stop looking idle once they're actually working
-    a team or ICS position.
+    `assigned_to` is given, sets it as their team/unit display label. When
+    `bump_to_assigned` is true and their status hasn't progressed past
+    "Pending" yet, advances it to "Assigned" so they stop looking idle once
+    they're actually working a team or ICS position.
+
+    `assignment_reference` is a stable identifier for the assignment (e.g. a
+    team's `int_id`) kept separate from `assigned_to`'s display label, so a
+    later rename of the team/unit can't desync who is matched to it. Callers
+    that have no such identifier (e.g. ICS staff positions, which have no
+    numeric id to key on) may omit it; it then mirrors `assigned_to`.
     """
     repo = _resource_status_repo(incident_id)
     doc = _find_personnel_status(incident_id, person_record)
     now = _utcnow()
+    reference = assignment_reference if assignment_reference is not None else assigned_to
 
     if doc is None:
         identity = _personnel_repo().find_one({_PERSON_RECORD: person_record})
@@ -93,7 +101,7 @@ def set_personnel_assignment(
             "resource_type": "Personnel",
             "status": status,
             "assigned_to": assigned_to,
-            "assignment_reference": assigned_to,
+            "assignment_reference": reference,
             "created_at": now,
             "updated_at": now,
             "status_log": [{"status": status, "timestamp": now, "changed_by": changed_by}],
@@ -101,9 +109,9 @@ def set_personnel_assignment(
         return
 
     updates: dict[str, Any] = {"updated_at": now}
-    if assigned_to is not None:
+    if assigned_to is not None or assignment_reference is not None:
         updates["assigned_to"] = assigned_to
-        updates["assignment_reference"] = assigned_to
+        updates["assignment_reference"] = reference
     current_status = doc.get("status") or "Pending"
     if bump_to_assigned and current_status == "Pending":
         updates["status"] = "Assigned"

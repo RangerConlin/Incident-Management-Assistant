@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/home_nav_args.dart';
 import '../models/task.dart';
+import '../utils/external_navigation.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/section_card.dart';
 
@@ -36,7 +37,37 @@ class TaskDetailScreen extends StatelessWidget {
                 LabeledRow(label: 'Type', value: task.typeLabel),
                 LabeledRow(label: 'Priority', value: task.priorityLabel),
                 LabeledRow(label: 'Status', value: task.status.isEmpty ? '—' : task.status),
-                LabeledRow(label: 'Location', value: task.location ?? '—'),
+                LabeledRow(
+                  label: 'Location',
+                  value: task.location ?? '—',
+                  valueWidget: (task.location == null || task.location!.trim().isEmpty)
+                      ? const Text('—', style: TextStyle(fontSize: 13))
+                      : InkWell(
+                          onTap: () =>
+                              launchNavigationQuery(context, task.location!),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  task.location!,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Theme.of(context).colorScheme.primary,
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.directions_outlined,
+                                size: 16,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
               ],
             ),
           ),

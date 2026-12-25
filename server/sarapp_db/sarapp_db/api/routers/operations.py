@@ -588,7 +588,9 @@ def create_team(incident_id: str, body: dict[str, Any]) -> dict:
     if doc["member_person_records"]:
         team_name = doc.get("name") or doc.get("callsign") or f"Team {int_id}"
         for person_record in doc["member_person_records"]:
-            set_personnel_assignment(incident_id, person_record, assigned_to=team_name)
+            set_personnel_assignment(
+                incident_id, person_record, assigned_to=team_name, assignment_reference=int_id
+            )
     return _strip(doc)
 
 
@@ -628,15 +630,38 @@ def update_team(incident_id: str, team_id: int, body: dict[str, Any]) -> dict:
             air_ops_id = _find_air_ops_branch_position_id(incident_id)
             if air_ops_id is not None:
                 body["operational_unit_id"] = air_ops_id
+    name_changed = "name" in body or "callsign" in body
     repo.update_one(doc["_id"], body)
     updated = _strip(repo.find_by_id(doc["_id"]))
+    team_name = updated.get("name") or updated.get("callsign") or f"Team {team_id}"
 
     if new_members is not None:
-        team_name = updated.get("name") or updated.get("callsign") or f"Team {team_id}"
         for person_record in new_members - previous_members:
-            set_personnel_assignment(incident_id, person_record, assigned_to=team_name)
+            set_personnel_assignment(
+                incident_id, person_record, assigned_to=team_name, assignment_reference=team_id
+            )
         for person_record in previous_members - new_members:
             clear_personnel_assignment(incident_id, person_record, clear_team=True)
+
+    # A rename/callsign change alone doesn't touch member_person_records, so
+    # the diff above wouldn't re-stamp anyone already on the team — do that
+    # here or every current member's cached `assigned_to` label goes stale
+    # (see resource_status_sync.py: `assignment_reference` is the stable id
+    # clients should match on, but `assigned_to` is still shown as text).
+    if name_changed:
+        still_members = (
+            new_members
+            if new_members is not None
+            else set(_parse_id_list(updated.get("member_person_records")))
+        )
+        for person_record in still_members:
+            set_personnel_assignment(
+                incident_id,
+                person_record,
+                assigned_to=team_name,
+                assignment_reference=team_id,
+                bump_to_assigned=False,
+            )
 
     return updated
 
