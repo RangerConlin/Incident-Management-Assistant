@@ -14,7 +14,6 @@ export interface Workspace { path: string; title: string; description: string; d
 const f = (key: string, label: string, extra: Partial<Field> = {}): Field => ({ key, label, ...extra });
 const notes = f("notes", "Notes", { kind: "textarea" });
 const title = f("title", "Title", { required: true });
-const status = f("status", "Status");
 const priority = f("priority", "Priority", { options: ["Low", "Medium", "High", "Critical"], initial: "Medium" });
 const summary = f("summary", "Summary", { kind: "textarea" });
 const RESOURCE_STATUSES = ["Pending", "Enroute", "Checked In", "Assigned", "Available", "Out of Service", "Preparing for Demobilization", "Demobilized", "Cancelled"];
