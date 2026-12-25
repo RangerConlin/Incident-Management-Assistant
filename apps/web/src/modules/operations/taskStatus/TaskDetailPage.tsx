@@ -7,6 +7,13 @@ import StatusPill from "../../../components/table/StatusPill";
 import { useSession } from "../../../auth/SessionContext";
 import PlanningTab from "./PlanningTab";
 import TeamsTab from "./TeamsTab";
+import AssignmentDetailsTab from "./AssignmentDetailsTab";
+import SafetyTab from "./SafetyTab";
+import CommunicationsTab from "./CommunicationsTab";
+import DebriefingTab from "./DebriefingTab";
+import IntelTab from "./IntelTab";
+import LogTab from "./LogTab";
+import AttachmentsPanel from "../../../components/attachments/AttachmentsPanel";
 import {
   TASK_CATEGORIES,
   TASK_PRIORITIES,
@@ -30,21 +37,17 @@ type Tab =
   | "log"
   | "planning";
 
-const STUB_TABS: { key: Tab; label: string; stub: string }[] = [
-  { key: "assignment", label: "Assignment Details", stub: "Coming with the Forms module (ICS204/CAPF109/SAR104)." },
-  { key: "safety", label: "Safety", stub: "Coming with the Safety module." },
-  { key: "communications", label: "Communications", stub: "Coming with the Communications module." },
-  { key: "debriefing", label: "Debriefing", stub: "Coming with the Forms module." },
-  { key: "attachments", label: "Attachments", stub: "Coming with the Forms module." },
-  { key: "intel", label: "Intel", stub: "Coming with the Intel module." },
-  { key: "log", label: "Log", stub: "Coming with the ICS-214 module." },
-];
-
 const TABS: { key: Tab; label: string }[] = [
   { key: "overview", label: "Overview" },
   { key: "teams", label: "Teams" },
   { key: "planning", label: "Planning" },
-  ...STUB_TABS,
+  { key: "assignment", label: "Assignment Details" },
+  { key: "safety", label: "Safety" },
+  { key: "communications", label: "Communications" },
+  { key: "debriefing", label: "Debriefing" },
+  { key: "attachments", label: "Attachments" },
+  { key: "intel", label: "Intel" },
+  { key: "log", label: "Log" },
 ];
 
 export default function TaskDetailPage() {
@@ -95,20 +98,15 @@ export default function TaskDetailPage() {
       </h2>
 
       <div className="detail-tabs">
-        {TABS.map((t) => {
-          const stub = STUB_TABS.find((s) => s.key === t.key)?.stub;
-          return (
-            <button
-              key={t.key}
-              className={`detail-tab ${tab === t.key ? "active" : ""} ${stub ? "disabled" : ""}`}
-              disabled={Boolean(stub)}
-              title={stub}
-              onClick={() => setTab(t.key)}
-            >
-              {t.label}
-            </button>
-          );
-        })}
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            className={`detail-tab ${tab === t.key ? "active" : ""}`}
+            onClick={() => setTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       {tab === "overview" && (
@@ -165,9 +163,10 @@ export default function TaskDetailPage() {
             </div>
             <div className="field">
               <label>Status</label>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                 <StatusPill domain="task" statusKey={task.status.toLowerCase()} label={taskStatusLabel(task.status)} />
                 <select
+                  style={{ flex: 1, minWidth: 0 }}
                   value=""
                   onChange={(e) => e.target.value && setStatus.mutate({ taskId: id, statusKey: e.target.value })}
                 >
@@ -244,9 +243,19 @@ export default function TaskDetailPage() {
 
       {tab === "planning" && <PlanningTab incidentId={incidentId} task={task} />}
 
-      {STUB_TABS.some((s) => s.key === tab) && (
-        <p className="detail-tab-placeholder">{STUB_TABS.find((s) => s.key === tab)?.stub}</p>
-      )}
+      {tab === "assignment" && <AssignmentDetailsTab incidentId={incidentId} taskId={id} />}
+
+      {tab === "safety" && <SafetyTab incidentId={incidentId} taskId={id} />}
+
+      {tab === "communications" && <CommunicationsTab incidentId={incidentId} taskId={id} />}
+
+      {tab === "debriefing" && <DebriefingTab incidentId={incidentId} taskId={id} />}
+
+      {tab === "attachments" && <AttachmentsPanel incidentId={incidentId} ownerType="task" ownerId={String(id)} />}
+
+      {tab === "intel" && <IntelTab incidentId={incidentId} taskId={id} />}
+
+      {tab === "log" && <LogTab incidentId={incidentId} taskId={id} />}
     </div>
   );
 }

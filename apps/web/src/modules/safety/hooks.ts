@@ -6,7 +6,15 @@ const POLL_FLOOR_MS = 20_000;
 export function useHazards(incidentId: string, opPeriod?: number) {
   return useQuery({
     queryKey: ["incident", incidentId, "hazards", opPeriod ?? "all"],
-    queryFn: () => api.listHazards(incidentId, opPeriod),
+    queryFn: () => api.listHazards(incidentId, { opPeriod }),
+    refetchInterval: POLL_FLOOR_MS,
+  });
+}
+
+export function useHazardsForTask(incidentId: string, taskId: number) {
+  return useQuery({
+    queryKey: ["incident", incidentId, "hazards", "task", taskId],
+    queryFn: () => api.listHazards(incidentId, { taskId }),
     refetchInterval: POLL_FLOOR_MS,
   });
 }

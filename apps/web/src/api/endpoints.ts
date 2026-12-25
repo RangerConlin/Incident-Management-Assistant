@@ -290,6 +290,100 @@ export function createNarrative(
   return api.post<NarrativeEntry>(`/api/incidents/${incidentId}/narratives`, body);
 }
 
+// ---- Task assignment (Ground/Air assignment detail; freeform, mirrors
+// desktop's task_assignment dict — see routers/operations.py get/save_task_assignment) ----
+export function getTaskAssignment(incidentId: string, taskId: number) {
+  return api.get<Record<string, unknown>>(`/api/incidents/${incidentId}/operations/tasks/${taskId}/assignment`);
+}
+
+export function saveTaskAssignment(incidentId: string, taskId: number, body: Record<string, unknown>) {
+  return api.put<Record<string, unknown>>(`/api/incidents/${incidentId}/operations/tasks/${taskId}/assignment`, body);
+}
+
+// ---- Task debriefs (mirrors routers/operations.py debrief endpoints) ----
+export interface Debrief {
+  int_id: number;
+  task_id: number;
+  sortie_number: string;
+  debriefer_id: string;
+  types: string[];
+  forms: Record<string, Record<string, unknown>>;
+  linked_clue_ids: string[];
+  linked_subject_ids: string[];
+  archived: boolean;
+  created_at: string;
+}
+
+export function listTaskDebriefs(incidentId: string, taskId: number) {
+  return api.get<Debrief[]>(`/api/incidents/${incidentId}/operations/tasks/${taskId}/debriefs`);
+}
+
+export function createDebrief(incidentId: string, taskId: number, body: { sortie_number?: string; debriefer_id?: string; types?: string[] }) {
+  return api.post<Debrief>(`/api/incidents/${incidentId}/operations/tasks/${taskId}/debriefs`, body);
+}
+
+export function updateDebriefHeader(incidentId: string, debriefId: number, body: Record<string, unknown>) {
+  return api.patch<Debrief>(`/api/incidents/${incidentId}/operations/debriefs/${debriefId}`, body);
+}
+
+export function saveDebriefForm(incidentId: string, debriefId: number, formKey: string, body: Record<string, unknown>) {
+  return api.put<{ ok: boolean }>(`/api/incidents/${incidentId}/operations/debriefs/${debriefId}/forms/${encodeURIComponent(formKey)}`, body);
+}
+
+export function archiveDebrief(incidentId: string, debriefId: number) {
+  return api.post<{ ok: boolean }>(`/api/incidents/${incidentId}/operations/debriefs/${debriefId}/archive`, {});
+}
+
+export function deleteDebrief(incidentId: string, debriefId: number) {
+  return api.delete<{ ok: boolean }>(`/api/incidents/${incidentId}/operations/debriefs/${debriefId}`);
+}
+
+// ---- ICS-214 activity log (mirrors routers/ics214.py) ----
+export interface Ics214Entry {
+  id: string;
+  entry_id: string;
+  incident_id: string;
+  text: string;
+  occurred_at: string;
+  created_at: string;
+  created_by: string | null;
+  source: string;
+  critical_flag: boolean;
+  incident_wide: boolean;
+  log_keys: string[];
+  person_ids: number[];
+  team_ids: number[];
+  task_ids: number[];
+  org_unit_ids: number[];
+  facility_ids: number[];
+  resource_ids: number[];
+  external_agency_ids: number[];
+  unassigned: boolean;
+  voided: boolean;
+  voided_at: string | null;
+  voided_by: string | null;
+  void_reason: string | null;
+  corrects_entry_id: string | null;
+}
+
+export function listIcs214EntriesForTask(incidentId: string, taskId: number) {
+  return api.get<Ics214Entry[]>(`/api/incidents/${incidentId}/ics214/entries?task_id=${taskId}`);
+}
+
+export function createIcs214Entry(
+  incidentId: string,
+  body: { text: string; task_ids?: number[]; critical_flag?: boolean; source?: string; created_by?: string },
+) {
+  return api.post<Ics214Entry>(`/api/incidents/${incidentId}/ics214/entries`, body);
+}
+
+export function voidIcs214Entry(incidentId: string, entryId: string, voidedBy: string, reason: string) {
+  return api.post<Ics214Entry>(`/api/incidents/${incidentId}/ics214/entries/${encodeURIComponent(entryId)}/void`, {
+    voided_by: voidedBy,
+    reason,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Planning — Strategic Objectives (ICS-202 style objectives, task linkage,
 // audit trail). Backend: server/sarapp_db/sarapp_db/api/routers/objectives.py, mounted
@@ -994,8 +1088,13 @@ export const importMedicalAidStations = (incidentId: string, op: number, version
 // ---------------------------------------------------------------------------
 const safetyBase = (incidentId: string) => `/api/incidents/${encodeURIComponent(incidentId)}/safety`;
 
-export const listHazards = (incidentId: string, opPeriod?: number) =>
-  api.get<Hazard[]>(`${safetyBase(incidentId)}/hazards${opPeriod !== undefined ? `?op_period=${opPeriod}` : ""}`);
+export function listHazards(incidentId: string, params: { opPeriod?: number; taskId?: number } = {}) {
+  const qs = new URLSearchParams();
+  if (params.opPeriod !== undefined) qs.set("op_period", String(params.opPeriod));
+  if (params.taskId !== undefined) qs.set("task_id", String(params.taskId));
+  const q = qs.toString();
+  return api.get<Hazard[]>(`${safetyBase(incidentId)}/hazards${q ? `?${q}` : ""}`);
+}
 export const getHazard = (incidentId: string, hazardId: number) => api.get<Hazard>(`${safetyBase(incidentId)}/hazards/${hazardId}`);
 export const createHazard = (incidentId: string, body: Record<string, unknown>) => api.post<Hazard>(`${safetyBase(incidentId)}/hazards`, body);
 export const updateHazard = (incidentId: string, hazardId: number, body: Record<string, unknown>) =>

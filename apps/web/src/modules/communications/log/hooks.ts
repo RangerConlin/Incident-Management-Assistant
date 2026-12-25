@@ -3,7 +3,7 @@ import * as api from "../../../api/endpoints";
 
 const POLL_FLOOR_MS = 20_000;
 
-export function useCommsLog(incidentId: string, filters: Record<string, string | boolean> = {}) {
+export function useCommsLog(incidentId: string, filters: Record<string, string | boolean | number> = {}) {
   return useQuery({
     queryKey: ["incident", incidentId, "communications_log", filters],
     queryFn: () => api.listCommsLog(incidentId, filters),

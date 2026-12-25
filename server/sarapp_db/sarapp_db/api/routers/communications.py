@@ -775,6 +775,7 @@ def list_comms_log(
     is_status_update: Optional[bool] = None,
     follow_up_required: Optional[bool] = None,
     text_search: Optional[str] = None,
+    task_id: Optional[int] = None,
     order_by: str = "ts_utc",
     order_desc: bool = True,
     limit: Optional[int] = None,
@@ -782,6 +783,8 @@ def list_comms_log(
 ):
     repo = _comms_log_repo(incident_id)
     query: Dict[str, Any] = {"incident_id": incident_id, "deleted": {"$ne": True}}
+    if task_id is not None:
+        query["task_id"] = f"{incident_id}-TASK-{task_id}"
     if start_ts_utc and end_ts_utc:
         query["ts_utc"] = {"$gte": start_ts_utc, "$lte": end_ts_utc}
     elif start_ts_utc:

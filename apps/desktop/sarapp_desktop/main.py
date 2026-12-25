@@ -4087,7 +4087,8 @@ if __name__ == "__main__":
     from styles.profiles import profile_tokens
     from ui.splash_screen import SplashScreen
 
-    _splash = SplashScreen(profile_tokens(_resolve_saved_theme_name(_early_settings)))
+    _early_theme_name = _resolve_saved_theme_name(_early_settings)
+    _splash = SplashScreen(profile_tokens(_early_theme_name), _early_theme_name)
     _splash.show()
     _splash.set_status("Connecting...")
 

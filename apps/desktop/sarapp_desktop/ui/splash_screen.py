@@ -6,18 +6,20 @@ from pathlib import Path
 from typing import Mapping
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
+from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
-_LOGO_PATH = (
-    Path(__file__).resolve().parent.parent / "assets" / "branding" / "arc_horizon_mark.png"
-)
+_BRAND_DIR = Path(__file__).resolve().parent.parent / "assets" / "branding"
+_LOGO_PATHS = {
+    "dark": _BRAND_DIR / "horizon_full_logo_dark.png",
+    "light": _BRAND_DIR / "horizon_full_logo_light.png",
+}
 
 _WIDTH = 480
 _HEIGHT = 300
 
 
-def _build_pixmap(tokens: Mapping[str, str]) -> QPixmap:
+def _build_pixmap(tokens: Mapping[str, str], theme_name: str) -> QPixmap:
     pixmap = QPixmap(_WIDTH, _HEIGHT)
     pixmap.fill(QColor(tokens["bg_panel"]))
 
@@ -25,20 +27,12 @@ def _build_pixmap(tokens: Mapping[str, str]) -> QPixmap:
     try:
         painter.setRenderHint(QPainter.Antialiasing, True)
 
-        if _LOGO_PATH.exists():
-            logo = QPixmap(str(_LOGO_PATH)).scaledToHeight(120, Qt.SmoothTransformation)
-            painter.drawPixmap((pixmap.width() - logo.width()) // 2, 32, logo)
-
-        painter.setPen(QColor(tokens["fg_primary"]))
-        title_font = QFont()
-        title_font.setPointSize(15)
-        title_font.setBold(True)
-        painter.setFont(title_font)
-        painter.drawText(
-            pixmap.rect().adjusted(0, 168, 0, -64),
-            Qt.AlignHCenter | Qt.AlignTop,
-            "Incident Management Assistant",
-        )
+        logo_path = _LOGO_PATHS.get(theme_name, _LOGO_PATHS["dark"])
+        if logo_path.exists():
+            logo = QPixmap(str(logo_path)).scaledToHeight(200, Qt.SmoothTransformation)
+            logo_x = (pixmap.width() - logo.width()) // 2
+            logo_y = (pixmap.height() - logo.height()) // 2 - 20
+            painter.drawPixmap(logo_x, logo_y, logo)
     finally:
         painter.end()
 
@@ -53,8 +47,8 @@ class SplashScreen(QSplashScreen):
     gives feedback instead of sitting there blank.
     """
 
-    def __init__(self, tokens: Mapping[str, str]):
-        super().__init__(_build_pixmap(tokens))
+    def __init__(self, tokens: Mapping[str, str], theme_name: str = "dark"):
+        super().__init__(_build_pixmap(tokens, theme_name))
         self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
         self._status_color = QColor(tokens["fg_muted"])
         self.set_status("Starting...")
